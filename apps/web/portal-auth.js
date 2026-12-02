@@ -191,7 +191,12 @@ function renderText() {
   forgotLink.hidden = mode !== "login";
   forgotLink.textContent = forgotPasswordCopy[language] || forgotPasswordCopy.uz;
   forgotLink.href = `/app/reset-password.html?account_type=${encodeURIComponent(role)}`;
-  message.textContent = "";
+  if (message.dataset.state === "pending") {
+    message.textContent = translate("signingIn");
+  } else {
+    delete message.dataset.state;
+    message.textContent = "";
+  }
 }
 
 async function request(path, body) {
@@ -212,7 +217,12 @@ async function request(path, body) {
       errorText = translate("invalidCredentials");
     }
     const error = new Error(errorText);
-    error.status = response.status;
+    error.isCredentialError =
+      (path === "/auth/login" && response.status === 401) ||
+      (path === "/auth/register" && response.status === 409) ||
+      (response.status === 422 &&
+        Array.isArray(result?.detail) &&
+        result.detail.some(({ loc }) => ["email", "password"].includes(loc.at(-1))));
     throw error;
   }
   return result;
@@ -303,7 +313,7 @@ form.addEventListener("submit", async (event) => {
   const registering = mode === "register";
   submit.disabled = true;
   form.setAttribute("aria-busy", "true");
-  message.className = "form-message";
+  message.dataset.state = "pending";
   message.textContent = translate("signingIn");
   try {
     if (registering) {
@@ -348,7 +358,7 @@ form.addEventListener("submit", async (event) => {
     window.location.replace(next);
   } catch (error) {
     message.textContent = error.message || translate("genericError");
-    message.className = "form-message";
+    message.dataset.state = error.isCredentialError ? "credentials-error" : "notice";
   } finally {
     submit.disabled = false;
     form.removeAttribute("aria-busy");

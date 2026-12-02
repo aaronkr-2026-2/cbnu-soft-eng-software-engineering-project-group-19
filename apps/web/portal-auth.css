@@ -131,6 +131,19 @@
 #resetConfirmForm[hidden] {
   display: none !important;
 }
+#portalMessage {
+  color: var(--muted);
+}
+#portalMessage[data-state="pending"] {
+  color: var(--accent-ink);
+}
+#portalMessage[data-state="credentials-error"] {
+  color: #a33529;
+}
+#portalForm input[name="email"]:user-invalid,
+#portalForm .reset-password-input:has(input:user-invalid) {
+  border-color: #a33529;
+}
 .reset-password-field {
   display: grid;
   gap: 6px;
