@@ -23,7 +23,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./style.css?v=scholward-32" />
+    <link rel="stylesheet" href="./style.css?v=scholward-33" />
     <link rel="stylesheet" href="./media-content.css?v=5" />
     <link rel="stylesheet" href="/app/certificate.css?v=4" />
   </head>
@@ -128,15 +128,6 @@
               ><span class="ui-icon icon-arrow" aria-hidden="true"></span
             ></a>
           </div>
-          <div class="learner-list-card resume-learning" id="resumeLearning" hidden>
-            <div><b id="resumeLessonName"></b><span id="resumeCourseName"></span></div>
-            <button
-              class="button button-dark button-small"
-              id="resumeLesson"
-              type="button"
-              data-i18n="resumeLearning"
-            ></button>
-          </div>
         </div>
         <div class="hero-visual">
           <img
@@ -164,6 +155,16 @@
       </section>
 
       <section class="intro-section" id="how">
+        <aside class="resume-learning" id="resumeLearning" hidden>
+          <div class="resume-learning-copy">
+            <span id="resumeCourseName"></span>
+            <strong id="resumeLessonName"></strong>
+          </div>
+          <button class="button button-dark" id="resumeLesson" type="button">
+            <span data-i18n="resumeLearning"></span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </aside>
         <div class="section-label">
           <span class="tiny-star ui-icon icon-spark" aria-hidden="true"></span
           ><span data-i18n="whyStudyflow"></span>
@@ -534,6 +535,6 @@
     </dialog>
     <script src="/app/preferences.js?v=1" defer></script>
     <script src="/app/certificate.js?v=6" defer></script>
-    <script src="/app/app.js?v=scholward-34" defer></script>
+    <script src="/app/app.js?v=scholward-35" defer></script>
   </body>
 </html>

@@ -2575,17 +2575,55 @@ body[dir="rtl"] {
   }
 }
 .resume-learning {
-  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-block-end: clamp(24px, 4vw, 44px);
+  padding: clamp(14px, 2vw, 20px);
+  border: 1px solid #bacdb9;
+  border-inline-start: 4px solid var(--accent-ink);
+  border-radius: 14px;
+  background: #edf3e9;
+  color: var(--ink);
 }
-.resume-learning[hidden] {
-  display: none;
-}
-.resume-learning b {
+.resume-learning-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
   overflow-wrap: anywhere;
-  font-size: 15px;
 }
-.resume-learning span {
+.resume-learning-copy span {
+  color: var(--muted);
   font-size: 13px;
+  font-weight: 700;
+}
+.resume-learning-copy strong {
+  font: 800 17px/1.35 var(--display);
+}
+.resume-learning .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 14px;
+  text-align: start;
+  white-space: normal;
+}
+.resume-learning .button span:last-child {
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+}
+@media (max-width: 560px) {
+  .resume-learning {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
 }
 .learner-list-card b {
   font: 700 12px var(--display);
@@ -2606,10 +2644,6 @@ body[dir="rtl"] {
   flex: 0 0 auto;
   padding: 8px 10px;
   font-size: 9px;
-}
-.resume-learning .button {
-  min-height: 44px;
-  font-size: 13px;
 }
 .certificate-list-card {
   align-items: flex-start;
@@ -2963,9 +2997,6 @@ body[dir="rtl"] {
 }
 .enrollment-actions [data-remove-enrollment]:hover {
   color: #963e31;
-}
-.resume-learning {
-  color: var(--ink);
 }
 .course-section {
   max-width: 1180px;

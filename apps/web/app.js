@@ -2142,9 +2142,16 @@ function updateAuthUI() {
 }
 
 function renderResumeLesson() {
-  $("#resumeLearning").hidden = !resumeLesson;
-  $("#resumeLessonName").textContent = resumeLesson?.lessonTitle ?? "";
-  $("#resumeCourseName").textContent = resumeLesson?.courseTitle ?? "";
+  const card = $("#resumeLearning");
+  const heading = $("#resumeLessonName");
+  const detail = $("#resumeCourseName");
+  card.hidden = !resumeLesson;
+  const enrollment = learnerEnrollments.find((item) => item.course_id === resumeLesson?.courseId);
+  const localized = resumeLesson?.locale === language;
+  const courseTitle = enrollment?.course_title || (localized ? resumeLesson.courseTitle : "");
+  heading.textContent = localized ? resumeLesson.lessonTitle : courseTitle || t("myLearning");
+  detail.textContent = localized ? courseTitle : "";
+  detail.hidden = !detail.textContent;
 }
 
 function saveResumeLesson(lesson) {
@@ -3888,13 +3895,36 @@ async function loadDashboard() {
     const enrollments = await listEnrollments();
     if (!isCurrent()) return;
     learnerEnrollments = enrollments;
-    if (
-      resumeLesson &&
-      !enrollments.some(
-        ({ course_id, is_hidden }) => course_id === resumeLesson.courseId && !is_hidden,
-      )
-    ) {
-      saveResumeLesson(null);
+    const saved = resumeLesson;
+    if (saved) {
+      const enrollment = enrollments.find(
+        ({ course_id, is_hidden }) => course_id === saved.courseId && !is_hidden,
+      );
+      if (!enrollment) {
+        saveResumeLesson(null);
+      } else {
+        renderResumeLesson();
+        if (saved.locale !== language && activeCourseId !== saved.courseId) {
+          const locale = language;
+          void api(`/courses/${saved.courseId}/lessons?language=${encodeURIComponent(locale)}`, {
+            timeout: CATALOG_REQUEST_TIMEOUT_MS,
+          })
+            .then((lessons) => {
+              if (!isCurrent() || resumeLesson !== saved || language !== locale) return;
+              const lesson = lessons.find((item) => item.id === saved.lessonId);
+              if (!lesson) saveResumeLesson(null);
+              else if (lesson.content_language === locale) {
+                saveResumeLesson({
+                  ...saved,
+                  courseTitle: enrollment.course_title,
+                  lessonTitle: lesson.title,
+                  locale,
+                });
+              }
+            })
+            .catch(() => {});
+        }
+      }
     }
     renderEnrollmentList(enrollments);
 
@@ -4165,11 +4195,13 @@ function bindLearnerCourseActions(
         }
       }
       if (opened && (event.isTrusted || rememberInitialLesson)) {
+        const lesson = lessonById.get(lessonId);
         saveResumeLesson({
           courseId,
           courseTitle,
           lessonId,
-          lessonTitle: lessonById.get(lessonId).title,
+          lessonTitle: lesson.title,
+          locale: lesson.content_language,
         });
       }
       if (opened && user?.id && !panel.querySelector(".lesson-note-form")) {
@@ -4503,10 +4535,10 @@ langPicker.addEventListener("change", () => {
   const lessonId = document.querySelector("#activeCourse .lesson-content.open")?.id.slice(7);
   chosenLanguage = langPicker.value;
   preferences.saveLanguage(chosenLanguage, true);
+  learnerEnrollments = [];
   setLanguage(chosenLanguage, false);
   if (accessToken) {
     void updateLanguagePreference();
-    learnerEnrollments = [];
     if (activeCourseId) openLearnerCourse(activeCourseId, { lessonId });
     loadDashboard();
   } else loadCourses();
