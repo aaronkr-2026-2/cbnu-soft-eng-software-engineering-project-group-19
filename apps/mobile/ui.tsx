@@ -149,7 +149,11 @@ export function PasswordInput({
           field: label,
         })}
         onPress={() => setVisible((current) => !current)}
-        style={({ pressed }) => [styles.passwordToggle, pressed && styles.dimmed]}
+        style={({ pressed }) => [
+          styles.passwordToggle,
+          visible && styles.passwordToggleVisible,
+          pressed && styles.dimmed,
+        ]}
       >
         <Image
           source={
@@ -158,6 +162,7 @@ export function PasswordInput({
               : require("./assets/password-eye.svg")
           }
           style={styles.passwordToggleIcon}
+          tintColor={visible ? color.white : color.leaf}
           accessible={false}
         />
       </Pressable>
