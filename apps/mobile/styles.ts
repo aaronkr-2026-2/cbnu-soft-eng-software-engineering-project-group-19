@@ -151,7 +151,8 @@ export const styles = StyleSheet.create({
     backgroundColor: color.pale,
   },
   passwordToggleVisible: { borderColor: color.leaf, backgroundColor: color.leaf },
-  passwordToggleIcon: { width: 21, height: 21 },
+  passwordToggleGlyph: { color: color.leaf, fontSize: 17, fontWeight: "800" },
+  passwordToggleGlyphVisible: { color: color.white, letterSpacing: 1 },
   input: {
     minHeight: 48,
     borderWidth: 1,

@@ -1,4 +1,3 @@
-import { Image } from "expo-image";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -155,16 +154,12 @@ export function PasswordInput({
           pressed && styles.dimmed,
         ]}
       >
-        <Image
-          source={
-            visible
-              ? require("./assets/password-eye-off.svg")
-              : require("./assets/password-eye.svg")
-          }
-          style={styles.passwordToggleIcon}
-          tintColor={visible ? color.white : color.leaf}
+        <Text
+          style={[styles.passwordToggleGlyph, visible && styles.passwordToggleGlyphVisible]}
           accessible={false}
-        />
+        >
+          {visible ? "•••" : "Aa"}
+        </Text>
       </Pressable>
     </View>
   );
