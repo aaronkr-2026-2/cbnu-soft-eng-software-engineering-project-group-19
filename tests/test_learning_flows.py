@@ -853,7 +853,7 @@ def test_course_analytics_counts_completions_and_first_incomplete_lesson(client)
     ]
 
 
-def test_final_exam_requires_completed_lessons_and_certificate_is_single(client):
+def test_final_exam_requires_completed_lessons_and_certificate_is_single(client, monkeypatch):
     register(client, "course-author@example.com", "author")
     register(client, "course-learner@example.com")
     author_headers = login(client, "course-author@example.com", "author")
@@ -868,6 +868,13 @@ def test_final_exam_requires_completed_lessons_and_certificate_is_single(client)
     )
     assert lesson_response.status_code == 201, lesson_response.text
     lesson_id = lesson_response.json()["id"]
+    video = b"\x00\x00\x00\x18ftypmp42" + b"test-video-content"
+    uploaded = client.put(
+        f"/courses/{course_id}/lessons/{lesson_id}/resource",
+        headers={**author_headers, "Content-Type": "video/mp4"},
+        content=video,
+    )
+    assert uploaded.status_code == 200, uploaded.text
 
     exam_response = client.put(
         f"/courses/{course_id}/final-exam/manage",
@@ -885,8 +892,36 @@ def test_final_exam_requires_completed_lessons_and_certificate_is_single(client)
     assert client.post(f"/courses/{course_id}/publish", headers=author_headers).status_code == 200
     assert client.post(f"/courses/{course_id}/enroll", headers=learner_headers).status_code == 201
 
+    learner_lesson = client.get(f"/courses/{course_id}/lessons", headers=learner_headers).json()[0]
+    playback = client.get(learner_lesson["resource_url"], headers={"Range": "bytes=0-11"})
+    assert playback.status_code == 206
+    assert playback.content == video[:12]
+
     blocked_exam = client.get(f"/courses/{course_id}/final-exam", headers=learner_headers)
     assert blocked_exam.status_code == 409
+    video_progress = f"/courses/{course_id}/progress/lessons/{lesson_id}/video-watch"
+    timestamp = datetime(2026, 11, 21, tzinfo=timezone.utc)
+
+    class PlaybackClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return timestamp.astimezone(tz) if tz else timestamp.replace(tzinfo=None)
+
+    monkeypatch.setattr(progress_router, "datetime", PlaybackClock)
+    started = client.post(
+        video_progress,
+        headers=learner_headers,
+        json={"position_seconds": 0, "duration_seconds": 10},
+    )
+    assert started.status_code == 200, started.text
+    timestamp += timedelta(seconds=10)
+    watched = client.post(
+        video_progress,
+        headers=learner_headers,
+        json={"position_seconds": 10, "duration_seconds": 10, "ended": True},
+    )
+    assert watched.status_code == 200, watched.text
+    assert watched.json()["can_complete"]
     completed = client.post(
         f"/courses/{course_id}/progress/lessons/{lesson_id}/complete",
         headers=learner_headers,
