@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import re
@@ -19,6 +20,7 @@ from webauthn.helpers import bytes_to_base64url
 from webauthn.helpers.structs import AuthenticatorTransport
 
 from app.core import email_delivery
+from app.routers import auth as auth_router
 from app.routers import courses as courses_router
 from app.routers import lessons as lessons_router
 from app.routers import passkeys as passkeys_router
@@ -28,7 +30,7 @@ from app.core import lesson_storage, localization
 from app.core.ai import AIProviderError
 from app.core.site import frontend_url_for_origin
 from app.database import get_db
-from app.models import CourseTranslation, LessonResourceChunk, LessonResourceFile
+from app.models import CourseTranslation, Lesson, LessonResourceChunk, LessonResourceFile
 from tests.helpers import login, register
 
 
@@ -402,7 +404,20 @@ def test_missing_lesson_banner_uses_topic_art_and_keeps_draft_private(
     assert upload.status_code == 200, upload.text
     draft_url = upload.json()["banner_url"]
     assert client.get(draft_url).content == image
-    next(tmp_path.iterdir()).unlink()
+    assert not list(tmp_path.iterdir())
+    session = client.app.dependency_overrides[get_db]()
+    db = next(session)
+    try:
+        stored_lesson = db.get(Lesson, UUID(lesson.json()["id"]))
+        legacy_key = stored_lesson.banner_key
+        lesson_storage.delete_resources(db, [legacy_key])
+        db.commit()
+    finally:
+        session.close()
+    legacy_file = tmp_path / legacy_key
+    legacy_file.write_bytes(image)
+    assert client.get(draft_url).content == image
+    legacy_file.unlink()
 
     assert client.get(path).status_code == 404
     private_cover = client.get(draft_url)
@@ -416,6 +431,46 @@ def test_missing_lesson_banner_uses_topic_art_and_keeps_draft_private(
     assert public_cover.headers["content-type"] == "image/svg+xml"
     assert public_cover.content == private_cover.content
     assert not list(tmp_path.iterdir())
+
+
+def test_uploaded_profile_and_course_images_survive_unavailable_disk(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(auth_router, "AVATAR_DIR", tmp_path / "avatars")
+    monkeypatch.setattr(courses_router, "COURSE_BANNER_DIR", tmp_path / "covers")
+    email = "persistent-images@example.com"
+    register(client, email, "author")
+    headers = login(client, email, "author")
+    image = b"\x89PNG\r\n\x1a\nfirst-image"
+    for content in (image, image + b"-replacement"):
+        avatar = client.put(
+            "/auth/me/avatar",
+            headers=headers,
+            json={"data_url": "data:image/png;base64," + base64.b64encode(content).decode()},
+        )
+        assert avatar.status_code == 200, avatar.text
+        fetched = client.get("/auth/me/avatar", headers=headers)
+        assert fetched.content == content
+        assert fetched.headers["cache-control"] == "private, no-store"
+    assert client.get("/auth/me/avatar").status_code == 401
+
+    course = create_course(client, headers)
+    path = f"/courses/{course['id']}/banner"
+    banner = client.put(path, headers={**headers, "Content-Type": "image/png"}, content=image)
+    assert banner.status_code == 200, banner.text
+    banner_url = banner.json()["banner_url"]
+    assert client.get(path).status_code == 404
+    assert client.get(banner_url).content == image
+    assert client.get(banner_url).headers["cache-control"] == "private, no-store"
+    assert not list(tmp_path.iterdir())
+
+    assert client.delete(f"/courses/{course['id']}", headers=headers).status_code == 204
+    session = client.app.dependency_overrides[get_db]()
+    db = next(session)
+    try:
+        files = db.query(LessonResourceFile).all()
+        assert len(files) == 1
+        assert files[0].size == len(image + b"-replacement")
+    finally:
+        session.close()
 
 
 def test_course_modules_group_lessons_and_keep_old_lessons_compatible(client):

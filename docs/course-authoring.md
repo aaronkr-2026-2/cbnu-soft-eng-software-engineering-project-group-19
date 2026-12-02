@@ -29,4 +29,4 @@ Course cover banners are generated automatically as local SVG illustrations and 
 
 Accepted materials are PDF, MP4 or WebM video, and MP3, M4A, WAV, OGG, or WebM audio. Each file is limited to 150 MB and the prototype allows up to 1 GB of stored course materials total. The backend checks the declared type and file signature, stores files under generated names, and returns a short-lived signed link only after an authorized course or enrollment read. Learner pages embed video/audio playback and offer PDFs in a new tab.
 
-Files currently live on the local backend disk. This keeps the course builder usable for the prototype; a public deployment should use private object storage, quotas, and a media delivery service.
+New uploads are stored in PostgreSQL. Existing disk-only files remain readable when their original storage directory is available. The shared upload quota is 512 MiB.

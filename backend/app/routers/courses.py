@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.catalog_art import render_subject_banner
 from app.core.dependencies import require_author
-from app.core.lesson_storage import delete_resources, legacy_resource_path
+from app.core.lesson_storage import (
+    delete_resources,
+    legacy_resource_path,
+    read_image_resource,
+    replace_image_resource,
+)
 from app.core.localization import (
     get_course_translation,
     get_lesson_translation,
@@ -107,19 +112,13 @@ def save_course_banner(course: Course, db: Session) -> None:
 
 
 def store_course_banner(course: Course, image_bytes: bytes, extension: str, db: Session) -> None:
-    COURSE_BANNER_DIR.mkdir(parents=True, exist_ok=True)
+    db.refresh(course, with_for_update=True)
     old_key = course.banner_key
     key = f"{uuid.uuid4().hex}.{extension}"
-    path = COURSE_BANNER_DIR / key
-    path.write_bytes(image_bytes)
+    replace_image_resource(db, key, image_bytes, old_key)
     course.banner_key = key
-    try:
-        db.commit()
-        db.refresh(course)
-    except Exception:
-        path.unlink(missing_ok=True)
-        db.rollback()
-        raise
+    db.commit()
+    db.refresh(course)
     if old_key:
         (COURSE_BANNER_DIR / Path(old_key).name).unlink(missing_ok=True)
 
@@ -482,6 +481,16 @@ def read_course_banner(
         ):
             raise HTTPException(status_code=404, detail="Course banner not found")
     path = COURSE_BANNER_DIR / Path(course.banner_key).name
+    image = read_image_resource(db, path.name) if path.suffix != ".svg" else None
+    headers = {
+        "Cache-Control": "public, max-age=3600, immutable"
+        if course.is_published
+        else "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    if image is not None:
+        return Response(image, media_type=media_type, headers=headers)
     if path.suffix == ".svg" or not path.is_file():
         # Generated covers use the current palette, even if an old SVG is still on disk.
         return Response(
@@ -494,15 +503,7 @@ def read_course_banner(
                 "X-Content-Type-Options": "nosniff",
             },
         )
-    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(
-        path,
-        media_type=media_type,
-        headers={
-            "Cache-Control": "public, max-age=3600, immutable",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 @router.put("/{course_id}/banner", response_model=CourseResponse)
@@ -645,10 +646,15 @@ def delete_course(
         .filter(Lesson.course_id == course.id, Lesson.banner_key.is_not(None))
         .all()
     ]
-    delete_resources(db, resource_keys)
+    course_banner_key = course.banner_key
+    delete_resources(
+        db, resource_keys + banner_keys + ([course_banner_key] if course_banner_key else [])
+    )
     db.delete(course)
     db.commit()
     for resource_key in resource_keys:
         legacy_resource_path(resource_key).unlink(missing_ok=True)
     for banner_key in banner_keys:
         (BANNER_DIR / Path(banner_key).name).unlink(missing_ok=True)
+    if course_banner_key:
+        (COURSE_BANNER_DIR / Path(course_banner_key).name).unlink(missing_ok=True)
