@@ -464,7 +464,7 @@ Enrolled learners can submit or update a 1–5 star review after completing a co
 
 ## Deployment
 
-The repository includes a Docker image, Docker Compose setup, and a Render Blueprint. Docker Compose has been validated by CI. GitHub currently hosts the project source code; GitHub Pages is not enabled, so the repository URL is not a working app URL. A free Render PostgreSQL database exists, but no Render web service has been created and no public app URL is available. The database is on Render's 30-day free plan, so it is temporary and must not be treated as permanent storage. See [deployment status and next steps](docs/deployment.md).
+The public demo is [SCHOLWARD Academy](https://scholward-academy.vercel.app/app/). Vercel serves the web app, Render runs the API, and Aiven hosts PostgreSQL. Use [the live health endpoint](https://scholward-academy.vercel.app/health) to confirm the service responds. See [deployment and recovery](docs/deployment.md) for the hosting layout, upload storage, and backup checks.
 
 For a local container run, install Docker Desktop, then from the repository root:
 
@@ -481,29 +481,28 @@ docker compose up --build
 
 The container waits for PostgreSQL, applies Alembic migrations, and starts the app at [http://localhost:8000/app](http://localhost:8000/app). Uploaded materials and profile pictures are stored in `backend/storage`; PostgreSQL data uses a named Docker volume. `docker compose down` keeps both. `docker compose down -v` deletes the database volume and all database records.
 
-Before a public deployment, use a managed PostgreSQL database and persistent private object storage for uploads, serve the app over HTTPS, configure `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` for the final domain, and set `PUBLIC_APP_URL` and `FRONTEND_BASE_URL` to that domain. Configure SMTP, AI, and GlobalPay credentials in the host's secret manager. Back up PostgreSQL and uploaded files, and verify `/health`, account recovery, learner and author access, payments, exams, and certificate verification. See [deployment preparation](docs/deployment.md) for the remaining release steps.
-
 ## Known limitations
 
-- No public cloud app deployment or URL is available yet. Render's GitHub repository access must be fixed before creating the web service.
-- `DATABASE_URL` is configurable. A temporary free Render database exists, but it expires after 30 days and is not yet connected to a deployed app.
-- Profile image storage and operational monitoring need a persistent production plan.
+- The Render web service is on the Free plan and can take longer to respond after inactivity.
+- Uploaded files have a shared storage quota. Older disk-only uploads require the original files or a disk backup to recover.
+- The public demo requires separate release validation for real GlobalPay transactions, iOS signing, and physical-device testing.
+
 - The personas are retrospective product assumptions, not findings from completed interviews.
 - Team member names and roles were not available in the supplied files and should be added if required for the course submission.
 
 ## Project records
 
-| Course milestone                      | Project record                                                                                                                                                  |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Weeks 2–3: idea, stack, and vision    | [Pitch and product vision](docs/vision-and-pitch.md)                                                                                                            |
-| Week 4: personas and stories          | [Personas and user stories](docs/personas-and-user-stories.md)                                                                                                  |
-| Week 5: Agile/Scrum retrofit          | [Lightweight Agile process](docs/agile-process.md)                                                                                                              |
-| Week 6: architecture                  | [Architecture and critique](docs/architecture-and-critique.md)                                                                                                  |
-| Week 7: cloud deployment              | In progress; Render Blueprint and temporary free database are ready, but GitHub access blocks the web service; public URL and live health-check evidence remain |
-| Week 8: midterm                       | Review checkpoint                                                                                                                                               |
-| Week 9: decomposition                 | [Microservices discussion](docs/decomposition-review.md)                                                                                                        |
-| Week 10: security review              | [Security review and follow-up items](docs/security-audit.md)                                                                                                   |
-| Project development and AI assistance | [AI collaboration log](AI_LOG.md)                                                                                                                               |
+| Course milestone                      | Project record                                                       |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| Weeks 2–3: idea, stack, and vision    | [Pitch and product vision](docs/vision-and-pitch.md)                 |
+| Week 4: personas and stories          | [Personas and user stories](docs/personas-and-user-stories.md)       |
+| Week 5: Agile/Scrum retrofit          | [Lightweight Agile process](docs/agile-process.md)                   |
+| Week 6: architecture                  | [Architecture and critique](docs/architecture-and-critique.md)       |
+| Week 7: cloud deployment              | Public demo on Vercel with the API on Render and PostgreSQL on Aiven |
+| Week 8: midterm                       | Review checkpoint                                                    |
+| Week 9: decomposition                 | [Microservices discussion](docs/decomposition-review.md)             |
+| Week 10: security review              | [Security review and follow-up items](docs/security-audit.md)        |
+| Project development and AI assistance | [AI collaboration log](AI_LOG.md)                                    |
 
 SCHOLWARD Academy is the student’s project and the student wrote its code. The log records that Codex occasionally helped fix errors and run tests. The student should review it for accuracy before submission.
 

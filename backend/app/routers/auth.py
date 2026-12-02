@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +20,7 @@ from app.core.email_delivery import (
     EmailDeliveryError,
     configured_email_sender,
 )
+from app.core.lesson_storage import read_image_resource, replace_image_resource
 from app.core.rate_limit import enforce_rate_limit
 from app.core.schemes.user import (
     AvatarUpload,
@@ -175,21 +176,24 @@ def update_my_profile(
 @router.get("/me/avatar")
 def get_my_avatar(
     current_user: User = Depends(get_current_user),
-) -> FileResponse:
+    db: Session = Depends(get_db),
+) -> Response:
     if not current_user.avatar_url or not current_user.avatar_url.startswith("/media/avatars/"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile photo not found")
     filename = Path(current_user.avatar_url).name
-    avatar_path = (AVATAR_DIR / filename).resolve()
-    if avatar_path.parent != AVATAR_DIR.resolve() or not avatar_path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile photo not found")
     media_type = {".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}.get(
-        avatar_path.suffix
+        Path(filename).suffix
     )
     if not media_type:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile photo not found")
-    return FileResponse(
-        avatar_path, media_type=media_type, headers={"Cache-Control": "private, no-store"}
-    )
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    image = read_image_resource(db, filename)
+    if image is not None:
+        return Response(image, media_type=media_type, headers=headers)
+    avatar_path = (AVATAR_DIR / filename).resolve()
+    if avatar_path.parent != AVATAR_DIR.resolve() or not avatar_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile photo not found")
+    return FileResponse(avatar_path, media_type=media_type, headers=headers)
 
 
 @router.put("/me/avatar", response_model=UserResponse)
@@ -227,23 +231,16 @@ def update_my_avatar(
             detail="Use a JPEG, PNG, or WebP image up to 2 MB",
         )
 
-    AVATAR_DIR.mkdir(parents=True, exist_ok=True)
+    db.refresh(current_user, with_for_update=True)
     filename = f"{uuid.uuid4().hex}{signature[0]}"
-    destination = AVATAR_DIR / filename
-    destination.write_bytes(image_bytes)
-    old_avatar_url = current_user.avatar_url
+    old_url = current_user.avatar_url
+    old_key = Path(old_url).name if old_url and old_url.startswith("/media/avatars/") else None
+    replace_image_resource(db, filename, image_bytes, old_key)
     current_user.avatar_url = f"/media/avatars/{filename}"
-    try:
-        db.commit()
-        db.refresh(current_user)
-    except Exception:
-        destination.unlink(missing_ok=True)
-        db.rollback()
-        raise
-
-    if old_avatar_url and old_avatar_url.startswith("/media/avatars/"):
-        old_file = AVATAR_DIR / Path(old_avatar_url).name
-        old_file.unlink(missing_ok=True)
+    db.commit()
+    db.refresh(current_user)
+    if old_key:
+        (AVATAR_DIR / old_key).unlink(missing_ok=True)
     return to_user_response(current_user)
 
 

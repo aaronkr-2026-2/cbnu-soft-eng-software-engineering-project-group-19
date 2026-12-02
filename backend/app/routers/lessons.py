@@ -21,6 +21,8 @@ from app.core.lesson_storage import (
     RESOURCE_CHUNK_BYTES,
     delete_resources,
     legacy_resource_path,
+    read_image_resource,
+    replace_image_resource,
     resource_response,
     save_resource,
 )
@@ -189,24 +191,34 @@ def to_response(
 
 
 def store_lesson_banner(lesson: Lesson, image_bytes: bytes, db: Session) -> None:
-    BANNER_DIR.mkdir(parents=True, exist_ok=True)
     if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
         extension = "png"
     elif image_bytes.lstrip().startswith(b"<svg") or b"<svg " in image_bytes[:256]:
         extension = "svg"
     else:
         raise ValueError("Generated lesson banner is not a supported image")
+    try:
+        save_lesson_banner(lesson, image_bytes, extension, db)
+    except HTTPException as exc:
+        if exc.status_code != 413:
+            raise
+        db.rollback()
+        save_lesson_banner(lesson, b"", "svg", db)
+
+
+def save_lesson_banner(lesson: Lesson, image: bytes, extension: str, db: Session) -> None:
+    db.refresh(lesson, with_for_update=True)
     old_key = lesson.banner_key
     key = f"{uuid.uuid4().hex}.{extension}"
-    (BANNER_DIR / key).write_bytes(image_bytes)
+    if extension == "svg":
+        # The topic illustration can be rendered from the lesson when requested.
+        if old_key:
+            delete_resources(db, [old_key])
+    else:
+        replace_image_resource(db, key, image, old_key)
     lesson.banner_key = key
-    try:
-        db.commit()
-        db.refresh(lesson)
-    except Exception:
-        (BANNER_DIR / key).unlink(missing_ok=True)
-        db.rollback()
-        raise
+    db.commit()
+    db.refresh(lesson)
     if old_key:
         (BANNER_DIR / Path(old_key).name).unlink(missing_ok=True)
 
@@ -241,22 +253,8 @@ def store_author_lesson_banner(
         raise HTTPException(
             status_code=415, detail="The banner file does not match PNG, JPEG, or WebP format"
         )
-    BANNER_DIR.mkdir(parents=True, exist_ok=True)
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[content_type]
-    key = f"{uuid.uuid4().hex}.{extension}"
-    path = BANNER_DIR / key
-    path.write_bytes(image)
-    old_key = lesson.banner_key
-    lesson.banner_key = key
-    try:
-        db.commit()
-        db.refresh(lesson)
-    except Exception:
-        path.unlink(missing_ok=True)
-        db.rollback()
-        raise
-    if old_key:
-        (BANNER_DIR / Path(old_key).name).unlink(missing_ok=True)
+    save_lesson_banner(lesson, image, extension, db)
 
 
 @router.post("", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
@@ -626,6 +624,16 @@ def read_lesson_banner(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Lesson banner not found"
             )
     path = BANNER_DIR / Path(lesson.banner_key).name
+    image = read_image_resource(db, path.name)
+    headers = {
+        "Cache-Control": "public, max-age=3600, immutable"
+        if course.is_published
+        else "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    if image is not None:
+        return Response(image, media_type=media_type, headers=headers)
     if not path.is_file():
         return Response(
             render_lesson_topic_banner(course, lesson),
@@ -637,15 +645,7 @@ def read_lesson_banner(
                 "X-Content-Type-Options": "nosniff",
             },
         )
-    media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    return FileResponse(
-        path,
-        media_type=media_type,
-        headers={
-            "Cache-Control": "public, max-age=3600, immutable",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 @router.put("/{lesson_id}/banner", response_model=LessonResponse)
@@ -656,7 +656,7 @@ async def upload_lesson_banner(
     current_user: User = Depends(require_author),
     db: Session = Depends(get_db),
 ) -> LessonResponse:
-    course = get_owned_course(course_id, current_user.id, db)
+    course = get_owned_course(course_id, current_user.id, db, for_update=True)
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id, Lesson.course_id == course.id).first()
     if lesson is None:
         raise HTTPException(status_code=404, detail="Lesson not found")
@@ -753,6 +753,7 @@ def update_lesson(
         ):
             setattr(lesson, field, value)
     if old_banner_key:
+        delete_resources(db, [old_banner_key])
         lesson.banner_key = None
 
     db.commit()
@@ -797,7 +798,7 @@ def delete_lesson(
         if old_resource_key
         else supplemental_resource_keys
     )
-    delete_resources(db, resource_keys)
+    delete_resources(db, resource_keys + ([old_banner_key] if old_banner_key else []))
     db.delete(lesson)
     db.commit()
     if old_banner_key:

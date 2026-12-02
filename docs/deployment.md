@@ -1,48 +1,35 @@
-# Deployment preparation
+# Deployment and recovery
 
-## Render deployment
+## Public demo
 
-The repository includes a Render Blueprint in `render.yaml` for a Docker web service and PostgreSQL in Singapore. The Blueprint has been validated, but the web service is **not deployed** and there is no public app URL yet. A free Render PostgreSQL database was provisioned separately; it is temporary, has a 30-day free-plan expiry, and is not connected to a live app.
+| Component         | Location                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Web application   | [SCHOLWARD Academy on Vercel](https://scholward-academy.vercel.app/app/)                                                 |
+| API               | [Live health endpoint](https://scholward-academy.vercel.app/health) routed to Render                                     |
+| Database          | Managed PostgreSQL on Aiven                                                                                              |
+| Source and checks | [Group 19 GitHub Actions](https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/actions) |
 
-The Blueprint uses only Render's free plans. Free web services sleep when idle, do not support persistent disks, and free PostgreSQL expires after 30 days. Uploaded local files can disappear when the service restarts. This setup is for a temporary demo; keep backups and don't rely on it for permanent learner data. [Render free service limits](https://render.com/docs/free)
+Render uses its Free web-service plan. A cold start can delay the first request after idle time. The repository's Render Blueprint is available for a fresh deployment. Use the existing service configuration as the reference when maintaining the public demo. [Render free service limits](https://render.com/docs/free)
 
-### Current blocker and next steps
+Set `DATABASE_URL`, `SECRET_KEY`, WebAuthn settings, and mail-provider credentials in the hosting environment. For Aiven, use certificate verification and configure the project CA on the API host. Keep credentials and database backups out of Git. Configure optional AI and GlobalPay credentials only when those features are needed.
 
-Render cannot currently fetch the GitHub repository, so it cannot create the Blueprint web service. Restore the Render GitHub integration's access to this repository, then:
+## File storage and recovery
 
-1. Connect the GitHub repository that contains this project to Render.
-2. In Render, choose **New → Blueprint** and select that repository's `main` branch.
-3. Confirm the web service and database both show the free plan before applying the Blueprint. Do not select a paid plan.
-4. Enter SMTP credentials in Render's secret prompts if password reset emails are needed. Do not put them in GitHub or `render.yaml`. AI features remain unavailable until an API key is configured.
-5. Wait for the first deploy, then verify `/health`, `/app/`, account login, password reset, course enrollment, and certificates; record the URL and results here.
+Lesson video, audio, PDF, supplementary attachments, uploaded banners, and profile photos are written to the existing PostgreSQL file and chunk tables. The combined file limit is 512 MiB. Per-file upload limits still apply. A database backup therefore contains these uploads as well as their application records.
 
-The free subdomain is enough for a demo. Real paid-course checkout additionally needs production GlobalPay merchant credentials, which are not part of this Blueprint.
+Keep the old `backend/storage` directory if a deployment has one. The API can still read old local files when present. Generated course covers and default lesson illustrations can be rebuilt from the course data. Recover older disk-only files from their original directory or a file backup. Upload them again through the app when restoring onto a fresh host.
 
-## What is ready
-
-- The Docker image installs the backend requirements, serves the static web app, and exposes `/health`.
-- Docker Compose starts PostgreSQL and waits for it to become healthy.
-- The app applies Alembic migrations before starting FastAPI.
-- PostgreSQL data uses a named volume. Uploaded course materials, banners, and profile photos use the persistent `backend/storage` mount.
-- The app reads runtime secrets from `backend/.env` locally or from the hosting provider's secret settings.
+Use a scoped, approved connection to create a PostgreSQL custom-format backup. Store it in access-restricted storage and restore it into a separate test database before relying on it. Check the expected tables, file sizes, and a sample attachment through the application. A restore test with synthetic PostgreSQL data does not verify the contents or availability of a production backup.
 
 ## Local container run
 
-1. Install Docker Desktop.
-2. Copy `.env.compose.example` to the repository root as `.env`. To keep the existing app on port 8000 running alongside Docker, set `HOST_PORT=8001` and `WEBAUTHN_ORIGIN=http://localhost:8001` in that file.
-3. If `backend/.env` does not already exist, copy `backend/.env.example` to that path. Keep any existing SMTP or AI settings in place.
-4. Set a strong random `SECRET_KEY` and a long URL-safe `POSTGRES_PASSWORD`. Leave the local WebAuthn values at `localhost` for a local run.
-5. Run `docker compose up --build` from the repository root.
-6. Open `http://localhost:8000/app` and check `http://localhost:8000/health`.
+1. Copy `.env.compose.example` to `.env` and `backend/.env.example` to `backend/.env` if they do not already exist.
+2. Set a private `SECRET_KEY` and local PostgreSQL password.
+3. Run `docker compose up --build` from the repository root.
+4. Open [the local app](http://localhost:8000/app) and [the local health endpoint](http://localhost:8000/health).
 
-Keep the two `.env` files private. They are excluded from Git and the Docker build context. Do not run `docker compose down -v` unless intentionally deleting all local database records.
+Docker Compose applies Alembic migrations at startup. Its named PostgreSQL volume keeps local application records between restarts.
 
-## Before a public release
+## Release verification
 
-1. Choose a hosting provider and configure a public domain with HTTPS.
-2. Provision managed PostgreSQL and a private storage service for uploads. The current local `backend/storage` mount is suitable for a single persistent machine; it is not shared between multiple app instances and can be lost with ephemeral hosting disks.
-3. Set `DATABASE_URL`, `SECRET_KEY`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `PUBLIC_APP_URL`, and `FRONTEND_BASE_URL` in the provider's secret/configuration settings. Use the exact HTTPS site origin for WebAuthn.
-4. Configure SMTP for password recovery, AI credentials for AI features, and production GlobalPay merchant credentials if paid courses will be sold.
-5. Configure scheduled database and file backups, then verify account registration, login, password reset, course enrollment, lesson playback, payment confirmation, final exams, certificates, and `/health` on the deployed site.
-
-No cloud credentials, custom domain, or production payment merchant account are committed to the repository. Keep credentials in the hosting provider's secret settings, never in GitHub. Until the repository connection is fixed and the live checks pass, this remains a deployment package, not a public service. The container currently runs one Uvicorn process; use a managed platform and shared object storage before scaling to multiple instances.
+Use approved test accounts to exercise author invitation and sign-in, course publication, learner enrollment, video and file playback, final exam, certificate download and public verification. Check the learner flow on a physical Android phone and a signed iPhone build before wider distribution. Verify production GlobalPay separately if accepting real payments.

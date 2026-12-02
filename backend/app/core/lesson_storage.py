@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryFile
 from typing import BinaryIO
@@ -45,6 +46,19 @@ def delete_resources(db: Session, keys: list[str]) -> None:
     if keys:
         db.execute(delete(LessonResourceChunk).where(LessonResourceChunk.file_key.in_(keys)))
         db.execute(delete(LessonResourceFile).where(LessonResourceFile.key.in_(keys)))
+
+
+def replace_image_resource(db: Session, key: str, image: bytes, replacing: str | None) -> None:
+    save_resource(db, key, len(image), BytesIO(image), replacing=replacing)
+    if replacing:
+        delete_resources(db, [replacing])
+
+
+def read_image_resource(db: Session, key: str) -> bytes | None:
+    resource = db.get(LessonResourceFile, key, with_for_update={"read": True})
+    if resource is None:
+        return None
+    return b"".join(iter_resource(db, key, 0, resource.size - 1))
 
 
 def legacy_resource_path(key: str) -> Path:

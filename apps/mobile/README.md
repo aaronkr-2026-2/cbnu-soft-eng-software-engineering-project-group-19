@@ -12,6 +12,10 @@ npm start
 
 Connect your phone and computer to the same Wi-Fi network. On Android, scan the terminal QR code from Expo Go. On iOS, scan it with the Camera app and use the same Expo account in Expo Go and the Expo CLI. The app uses Expo SDK 58.
 
+## Install a release preview
+
+The Expo project’s `preview` build profile produces an Android APK for direct installation. On iPhone, the preview build must be signed with an Apple provisioning profile that includes the test device. Use the latest completed build from the [Expo build dashboard](https://expo.dev/accounts/mirzakhidovic.o2/projects/studyflow-mobile/builds). [Expo installation guide](https://docs.expo.dev/build/internal-distribution/)
+
 ## Features
 
 - Sign in with a learner account and store the session securely on your device.
