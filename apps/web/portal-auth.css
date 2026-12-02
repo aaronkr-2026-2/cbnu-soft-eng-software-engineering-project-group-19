@@ -24,29 +24,43 @@
 .portal-language {
   position: relative;
   display: inline-flex;
+  min-width: 0;
   max-width: 100%;
   margin-inline-start: auto;
   color: #315c47;
 }
+.portal-language::before {
+  position: absolute;
+  inset: 5px 0;
+  border: 1px solid #bdcdbd;
+  border-radius: 10px;
+  background: #f3f7ee;
+  pointer-events: none;
+  content: "";
+}
 .portal-language select {
+  position: relative;
   appearance: none;
   min-height: 44px;
   max-width: 100%;
-  padding: 7px 30px 7px 34px;
-  border: 1px solid #bdcdbd;
-  border-radius: 12px;
-  background: #f3f7ee;
+  padding-block: 0;
+  padding-inline: 27px 24px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: #233e30;
-  font: 650 16px var(--body);
+  font: 650 14px var(--font);
   cursor: pointer;
 }
-.portal-language select:hover {
-  border-color: #799682;
-  background: #e8f0e5;
+@media (hover: hover) {
+  .portal-language:hover::before {
+    border-color: #799682;
+    background: #e8f0e5;
+  }
 }
 .portal-language select:focus-visible {
   outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .portal-language-icon,
 .portal-language::after {
@@ -56,15 +70,15 @@
   pointer-events: none;
 }
 .portal-language-icon {
-  inset-inline-start: 11px;
-  font-size: 16px;
+  inset-inline-start: 8px;
+  font-size: 14px;
   transform: translateY(-50%);
 }
 .portal-language::after {
   content: "";
-  inset-inline-end: 13px;
-  width: 7px;
-  height: 7px;
+  inset-inline-end: 10px;
+  width: 6px;
+  height: 6px;
   border: solid currentColor;
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-70%) rotate(45deg);
