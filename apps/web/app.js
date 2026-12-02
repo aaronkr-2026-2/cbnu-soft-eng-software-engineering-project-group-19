@@ -1596,8 +1596,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
     pendingCompletion = null,
     busy = false;
   const updateMeter = (result) => {
-    if (meter)
-      meter.textContent = `${Math.floor(result.completion_percent)}% · ${videoWatchCopy[language]}`;
+    if (meter) meter.textContent = `${Math.floor(result.completion_percent)}%`;
     if (result.can_complete && button) {
       button.disabled = false;
       button.textContent = t("markComplete");
@@ -1782,7 +1781,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
                   await poll();
                   timer = window.setInterval(poll, 1000);
                 } catch {
-                  if (meter) meter.textContent = videoWatchCopy[language];
+                  // Keep the last known progress visible if the player cannot restore it.
                 }
                 resolve();
               },
@@ -4002,7 +4001,7 @@ function renderLearnerCourse(enrollment, lessons, progress, signal, rememberInit
       const videoRequired =
         lesson.resource_type === "video" &&
         Boolean(lesson.resource_url || lesson.external_video_url);
-      return `<div class="lesson-item"><span class="lesson-status ${done ? "done" : ""}">${done ? "✓" : "○"}</span><div class="lesson-entry"><span class="lesson-name">${escapeHtml(lesson.title)}</span></div>${!done && videoRequired ? `<small class="video-watch-meter" data-watch-progress="${lesson.id}">${videoWatchCopy[language]}</small>` : ""}${done ? `<span class="completed-label">${t("completed")}</span>` : `<button class="button button-outline" data-complete="${lesson.id}" data-course="${enrollment.course_id}" ${videoRequired ? "disabled" : ""}>${videoRequired ? videoWatchCopy[language] : t("markComplete")}</button>`}<button class="button button-outline quiz-open" data-quiz-course="${enrollment.course_id}" data-quiz-lesson="${lesson.id}">${t("openQuiz")}</button><button class="lesson-toggle" data-toggle="lesson-${lesson.id}" aria-label="${t("openLesson")}">⌄</button><div class="lesson-content" id="lesson-${lesson.id}"><p class="lesson-copy">${escapeHtml(lesson.content)}</p></div><div class="quiz-area" id="quiz-${lesson.id}" hidden></div></div>`;
+      return `<div class="lesson-item"><span class="lesson-status ${done ? "done" : ""}">${done ? "✓" : "○"}</span><div class="lesson-entry"><span class="lesson-name">${escapeHtml(lesson.title)}</span></div>${!done && videoRequired ? `<small class="video-watch-meter" data-watch-progress="${lesson.id}" title="${escapeHtml(t("progress"))}">0%</small>` : ""}${done ? `<span class="completed-label">${t("completed")}</span>` : `<button class="button button-outline" data-complete="${lesson.id}" data-course="${enrollment.course_id}" ${videoRequired ? "disabled" : ""}>${videoRequired ? videoWatchCopy[language] : t("markComplete")}</button>`}<button class="button button-outline quiz-open" data-quiz-course="${enrollment.course_id}" data-quiz-lesson="${lesson.id}">${t("openQuiz")}</button><button class="lesson-toggle" data-toggle="lesson-${lesson.id}" aria-label="${t("openLesson")}">⌄</button><div class="lesson-content" id="lesson-${lesson.id}"><p class="lesson-copy">${escapeHtml(lesson.content)}</p></div><div class="quiz-area" id="quiz-${lesson.id}" hidden></div></div>`;
     })
     .join("");
   container.innerHTML = `<article class="enrolled-card" id="course-${enrollment.course_id}"><div class="enrolled-top"><div><div class="section-label">${t("progress")}</div><h3 tabindex="-1">${escapeHtml(enrollment.course_title)}</h3><p>${lessons.length} ${t("lessonCount")}</p></div><strong>${progress.progress_percent}%</strong></div><div class="progress-track course-progress" style="--progress:${progress.progress_percent}%"><span></span></div><div class="progress-summary"><span>${progress.completed_lessons}/${progress.total_lessons} ${t("completed")}</span><span>${progress.progress_percent}%</span></div><div class="lessons-list">${items || `<div class="panel-empty">${t("emptyLessons")}</div>`}</div><div class="course-actions"><div class="course-completion-actions">${progress.total_lessons > 0 ? `<p class="exam-unavailable">${escapeHtml(t(completed ? "loadingCourse" : "finalExamLocked"))}</p>` : ""}</div></div></article>`;

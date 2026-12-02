@@ -30,7 +30,13 @@ from app.core import lesson_storage, localization
 from app.core.ai import AIProviderError
 from app.core.site import frontend_url_for_origin
 from app.database import get_db
-from app.models import CourseTranslation, Lesson, LessonResourceChunk, LessonResourceFile
+from app.models import (
+    CourseTranslation,
+    Lesson,
+    LessonResourceChunk,
+    LessonResourceFile,
+    LessonTranslation,
+)
 from tests.helpers import login, register
 
 
@@ -431,6 +437,61 @@ def test_missing_lesson_banner_uses_topic_art_and_keeps_draft_private(
     assert public_cover.headers["content-type"] == "image/svg+xml"
     assert public_cover.content == private_cover.content
     assert not list(tmp_path.iterdir())
+
+
+def test_lesson_banner_uses_the_selected_translation(client):
+    email = "localized-cover-author@example.com"
+    register(client, email, "author")
+    headers = login(client, email, "author")
+    course = create_course(client, headers, "파이썬 기초", language="ko")
+    endpoint = f"/courses/{course['id']}/lessons"
+    lesson = client.post(
+        endpoint,
+        headers=headers,
+        json={"title": "첫 프로그램과 변수", "content": "파이썬 예제", "position": 1},
+    ).json()
+    path = f"{endpoint}/{lesson['id']}/banner"
+    original_cover = b"\x89PNG\r\n\x1a\noriginal"
+    upload = client.put(
+        path, headers={**headers, "Content-Type": "image/png"}, content=original_cover
+    )
+    assert upload.status_code == 200
+
+    with contextmanager(client.app.dependency_overrides[get_db])() as db:
+        db.add_all(
+            [
+                CourseTranslation(
+                    course_id=UUID(course["id"]),
+                    language="uz",
+                    title="Python asoslari",
+                    category="Dasturlash",
+                ),
+                LessonTranslation(
+                    lesson_id=UUID(lesson["id"]),
+                    language="uz",
+                    title="Python bilan ilk qadamlar",
+                    content="O‘zgaruvchilar bilan ishlang.",
+                ),
+            ]
+        )
+        db.commit()
+    response = client.get(endpoint, headers=headers, params={"language": "uz"}).json()[0]
+    assert response["id"] == lesson["id"]
+    assert response["title"] == "Python bilan ilk qadamlar"
+    assert response["content_language"] == "uz"
+    assert client.get(path, params={"language": "uz"}).status_code == 404
+    banner = client.get(response["banner_url"])
+    assert banner.headers["cache-control"] == "private, no-store"
+    assert "Python asoslari" in banner.text
+    assert ElementTree.fromstring(banner.content).attrib["aria-label"] == response["title"]
+    assert "첫 프로그램과 변수" not in banner.text
+    assert client.get(upload.json()["banner_url"]).content == original_cover
+
+    assert client.post(f"/courses/{course['id']}/publish", headers=headers).status_code == 200
+    outline = client.get(
+        f"/courses/catalog/{course['id']}/outline", params={"language": "uz"}
+    ).json()
+    assert client.get(outline["lessons"][0]["banner_url"]).content == banner.content
 
 
 def test_uploaded_profile_and_course_images_survive_unavailable_disk(client, monkeypatch, tmp_path):

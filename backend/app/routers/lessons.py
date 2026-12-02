@@ -43,6 +43,7 @@ from app.database import get_db
 from app.models import (
     Course,
     CourseModule,
+    CourseTranslation,
     Enrollment,
     Lesson,
     LessonMaterial,
@@ -155,6 +156,8 @@ def to_response(
     banner_url = None
     if lesson.banner_key:
         banner_url = f"/courses/{lesson.course_id}/lessons/{lesson.id}/banner?v={lesson.banner_key}"
+        if translation:
+            banner_url += f"&language={translation.language}"
         if course and not course.is_published:
             banner_url += f"&token={create_lesson_banner_token(str(lesson.course_id), str(lesson.id), lesson.banner_key)}"
     return LessonResponse(
@@ -223,10 +226,20 @@ def save_lesson_banner(lesson: Lesson, image: bytes, extension: str, db: Session
         (BANNER_DIR / Path(old_key).name).unlink(missing_ok=True)
 
 
-def render_lesson_topic_banner(course: Course, lesson: Lesson) -> bytes:
+def render_lesson_topic_banner(
+    course: Course,
+    lesson: Lesson,
+    translation: LessonTranslation | None = None,
+    course_translation: CourseTranslation | None = None,
+) -> bytes:
     topic = f"{course.title} {lesson.title} {lesson.content[:600]}".lower()
-    title = html.escape(lesson.title[:55])
-    course_title = html.escape(course.title[:42])
+    title = html.escape((translation.title if translation else lesson.title)[:55])
+    heading = course.title if not translation else ""
+    category = course.category if not translation else ""
+    if course_translation:
+        heading = course_translation.title
+        category = course_translation.category
+    course_title = html.escape(heading[:42])
     digest = uuid.uuid5(uuid.NAMESPACE_URL, f"{course.id}:{lesson.id}:{lesson.title}").int
     hue = digest % 360
     if "python" in topic or "for sikli" in topic or "python" in lesson.title.lower():
@@ -237,7 +250,7 @@ def render_lesson_topic_banner(course: Course, lesson: Lesson) -> bytes:
         art = '<rect x="878" y="143" width="174" height="96" rx="17" fill="#171323" stroke="#e6d7ff" stroke-width="4"/><path d="m902 177 16 15-16 15m32 0h34" fill="none" stroke="#d7f36a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M963 249v51m0 0h-66v30m66-30h68v30" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="897" cy="340" r="16" fill="#ffb88d"/><circle cx="1031" cy="340" r="16" fill="#8fe3ca"/>'
     else:
         art = '<rect x="882" y="145" width="155" height="198" rx="19" fill="#fff" fill-opacity=".92"/><path d="M912 190h95m-95 35h95m-95 35h68m-68 35h78" stroke="#587066" stroke-width="9" stroke-linecap="round"/><path d="m967 101 12 25 28 4-20 19 5 28-25-13-25 13 5-28-20-19 28-4Z" fill="#d7f36a"/>'
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-label="{title}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl({hue} 42% 18%)"/><stop offset="1" stop-color="hsl({(hue + 55) % 360} 60% 36%)"/></linearGradient><pattern id="p" width="38" height="38" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#fff" opacity=".16"/></pattern></defs><rect width="1200" height="480" rx="30" fill="url(#g)"/><rect width="1200" height="480" rx="30" fill="url(#p)"/><circle cx="969" cy="245" r="175" fill="#fff" opacity=".07"/><circle cx="969" cy="245" r="131" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>{art}<text x="68" y="103" fill="#d7f36a" font-family="Arial,sans-serif" font-size="22" font-weight="700">{course_title}</text><text x="68" y="218" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="700">{title}</text><rect x="68" y="260" width="72" height="6" rx="3" fill="#d7f36a"/><text x="68" y="316" fill="#fff" fill-opacity=".68" font-family="Arial,sans-serif" font-size="22">{html.escape(course.category[:35])}</text></svg>'''
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" role="img" aria-label="{title}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl({hue} 42% 18%)"/><stop offset="1" stop-color="hsl({(hue + 55) % 360} 60% 36%)"/></linearGradient><pattern id="p" width="38" height="38" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#fff" opacity=".16"/></pattern></defs><rect width="1200" height="480" rx="30" fill="url(#g)"/><rect width="1200" height="480" rx="30" fill="url(#p)"/><circle cx="969" cy="245" r="175" fill="#fff" opacity=".07"/><circle cx="969" cy="245" r="131" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="2"/>{art}<text x="68" y="103" fill="#d7f36a" font-family="Arial,sans-serif" font-size="22" font-weight="700">{course_title}</text><text x="68" y="218" fill="#fff" font-family="Arial,sans-serif" font-size="48" font-weight="700">{title}</text><rect x="68" y="260" width="72" height="6" rx="3" fill="#d7f36a"/><text x="68" y="316" fill="#fff" fill-opacity=".68" font-family="Arial,sans-serif" font-size="22">{html.escape(category[:35])}</text></svg>'''
     return svg.encode("utf-8")
 
 
@@ -599,6 +612,7 @@ def read_lesson_banner(
     course_id: uuid.UUID,
     lesson_id: uuid.UUID,
     token: str | None = None,
+    language: Literal["uz", "en", "ru", "ko"] | None = None,
     db: Session = Depends(get_db),
 ):
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id, Lesson.course_id == course_id).first()
@@ -623,8 +637,20 @@ def read_lesson_banner(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Lesson banner not found"
             )
+    translation = None
+    course_translation = None
+    if language and language != course.language:
+        translation = (
+            db.query(LessonTranslation).filter_by(lesson_id=lesson.id, language=language).first()
+        )
+        if translation:
+            course_translation = (
+                db.query(CourseTranslation)
+                .filter_by(course_id=course.id, language=language)
+                .first()
+            )
     path = BANNER_DIR / Path(lesson.banner_key).name
-    image = read_image_resource(db, path.name)
+    image = None if translation else read_image_resource(db, path.name)
     headers = {
         "Cache-Control": "public, max-age=3600, immutable"
         if course.is_published
@@ -634,9 +660,9 @@ def read_lesson_banner(
     media_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     if image is not None:
         return Response(image, media_type=media_type, headers=headers)
-    if not path.is_file():
+    if translation or not path.is_file():
         return Response(
-            render_lesson_topic_banner(course, lesson),
+            render_lesson_topic_banner(course, lesson, translation, course_translation),
             media_type="image/svg+xml",
             headers={
                 "Cache-Control": "public, max-age=300"

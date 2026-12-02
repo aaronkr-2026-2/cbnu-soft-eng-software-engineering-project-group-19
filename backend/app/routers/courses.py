@@ -238,12 +238,15 @@ def get_published_course_outline(
     unassigned_lessons: list[CourseOutlineLesson] = []
     for lesson in lessons:
         lesson_translation = get_lesson_translation(lesson, course, language, db)
+        banner_url = None
+        if lesson.banner_key:
+            banner_url = f"/courses/{course.id}/lessons/{lesson.id}/banner?v={lesson.banner_key}"
+            if lesson_translation:
+                banner_url += f"&language={lesson_translation.language}"
         outline_lesson = CourseOutlineLesson(
             title=lesson_translation.title if lesson_translation else lesson.title,
             position=lesson.position,
-            banner_url=f"/courses/{course.id}/lessons/{lesson.id}/banner"
-            if lesson.banner_key
-            else None,
+            banner_url=banner_url,
         )
         outline_lessons.append(outline_lesson)
         if lesson.module_id in lessons_by_module:
