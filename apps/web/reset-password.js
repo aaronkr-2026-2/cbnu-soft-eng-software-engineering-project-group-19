@@ -121,7 +121,7 @@ function clearResetToken() {
 function renderPasswordToggle({ button, input, label }) {
   const c = resetCopy[language] || resetCopy.uz;
   const action = input.type === "password" ? c.show : c.hide;
-  button.textContent = action;
+  button.toggleAttribute("data-password-visible", input.type === "text");
   button.setAttribute("aria-label", `${action} (${label.textContent})`);
 }
 

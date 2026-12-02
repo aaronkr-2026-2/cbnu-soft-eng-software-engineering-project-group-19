@@ -154,7 +154,7 @@ function translate(key) {
 }
 function renderPasswordToggle() {
   const action = translate(password.type === "password" ? "showPassword" : "hidePassword");
-  passwordToggle.textContent = action;
+  passwordToggle.toggleAttribute("data-password-visible", password.type === "text");
   passwordToggle.setAttribute("aria-label", `${action} (${translate("password")})`);
 }
 passwordToggle.addEventListener("click", () => {

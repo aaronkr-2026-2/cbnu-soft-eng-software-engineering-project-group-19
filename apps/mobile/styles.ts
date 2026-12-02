@@ -132,15 +132,14 @@ export const styles = StyleSheet.create({
   passwordInputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   passwordInput: { flex: 1, minWidth: 0 },
   passwordToggle: {
+    width: 48,
     minHeight: 48,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    alignItems: "center",
     justifyContent: "center",
     borderRadius: 12,
     backgroundColor: color.pale,
-    maxWidth: "42%",
   },
-  passwordToggleText: { color: color.leaf, fontWeight: "700", textAlign: "center" },
+  passwordToggleIcon: { width: 24, height: 24 },
   input: {
     minHeight: 48,
     borderWidth: 1,

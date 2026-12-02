@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -116,7 +117,6 @@ export function PasswordInput({
 }) {
   const t = useTranslate();
   const [visible, setVisible] = useState(false);
-  const action = t(visible ? "hidePasswordValue" : "showPasswordValue");
 
   useEffect(() => {
     if (!visible) return;
@@ -151,7 +151,15 @@ export function PasswordInput({
         onPress={() => setVisible((current) => !current)}
         style={({ pressed }) => [styles.passwordToggle, pressed && styles.dimmed]}
       >
-        <Text style={styles.passwordToggleText}>{action}</Text>
+        <Image
+          source={
+            visible
+              ? require("./assets/password-eye-off.svg")
+              : require("./assets/password-eye.svg")
+          }
+          style={styles.passwordToggleIcon}
+          accessible={false}
+        />
       </Pressable>
     </View>
   );
