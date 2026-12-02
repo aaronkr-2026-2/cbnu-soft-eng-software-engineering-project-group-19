@@ -7,7 +7,7 @@
     <link rel="icon" href="/app/scholward-crest-sage.svg" type="image/svg+xml" />
     <title>O‘quvchi kirishi — SCHOLWARD Academy</title>
     <link rel="stylesheet" href="/app/style.css?v=scholward-21" />
-    <link rel="stylesheet" href="/app/portal-auth.css?v=scholward-10" />
+    <link rel="stylesheet" href="/app/portal-auth.css?v=scholward-11" />
   </head>
   <body class="portal-page academy-theme" data-account-type="learner">
     <main class="portal-shell">
@@ -69,7 +69,10 @@
                 type="button"
                 aria-controls="portalPassword"
                 aria-label="Parolni ko‘rsatish"
-              ></button>
+              >
+                <span class="password-toggle-masked" aria-hidden="true">•••</span>
+                <span class="password-toggle-readable" aria-hidden="true">Aa</span>
+              </button>
             </div>
           </div>
           <a id="forgotPasswordLink" class="portal-home" href="/app/reset-password.html"></a>
