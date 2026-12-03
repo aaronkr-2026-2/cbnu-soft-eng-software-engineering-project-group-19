@@ -727,6 +727,14 @@ a {
   color: #858b80;
   font-size: 12px;
 }
+.catalog-no-results {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.catalog-no-results p {
+  margin: 0;
+}
 .course-card {
   padding: 20px;
   border: 1px solid var(--line);

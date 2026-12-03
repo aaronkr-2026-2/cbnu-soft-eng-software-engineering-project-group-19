@@ -115,6 +115,7 @@ const copy = {
     allLanguagesFilter: "Barcha tillar",
     allLevelsFilter: "Barcha darajalar",
     noMatchingCourses: "Bu filtrlar bo‘yicha kurs topilmadi.",
+    clearCatalogFilters: "Filtrlarni tozalash",
   },
   en: {
     viewCourse: "View course",
@@ -232,6 +233,7 @@ const copy = {
     allLanguagesFilter: "All languages",
     allLevelsFilter: "All levels",
     noMatchingCourses: "No courses match these filters.",
+    clearCatalogFilters: "Clear filters",
   },
   ru: {
     viewCourse: "О курсе",
@@ -346,6 +348,7 @@ const copy = {
     allLanguagesFilter: "Все языки",
     allLevelsFilter: "Все уровни",
     noMatchingCourses: "По этим фильтрам курсы не найдены.",
+    clearCatalogFilters: "Сбросить фильтры",
   },
   ko: {
     viewCourse: "강의 보기",
@@ -460,6 +463,7 @@ const copy = {
     allLanguagesFilter: "모든 언어",
     allLevelsFilter: "모든 수준",
     noMatchingCourses: "조건에 맞는 강의가 없어요.",
+    clearCatalogFilters: "필터 초기화",
   },
 };
 
@@ -2505,7 +2509,22 @@ function renderCatalogCard(course, index, showEnrollment) {
 function renderCourses(courses, filtered = false) {
   const grid = $("#courseGrid");
   if (!courses.length) {
-    grid.innerHTML = `<div class="course-placeholder">${t(filtered ? "noMatchingCourses" : "emptyCourses")}</div>`;
+    grid.innerHTML = filtered
+      ? `<div class="course-placeholder catalog-no-results">
+          <p role="status">${escapeHtml(t("noMatchingCourses"))}</p>
+          <button class="button button-outline button-small" type="button" data-clear-catalog-filters>${escapeHtml(t("clearCatalogFilters"))}</button>
+        </div>`
+      : `<div class="course-placeholder">${escapeHtml(t("emptyCourses"))}</div>`;
+    if (filtered) {
+      grid.querySelector("[data-clear-catalog-filters]").addEventListener("click", () => {
+        clearTimeout(courseSearchTimer);
+        const search = $("#courseSearch");
+        search.value = "";
+        setCatalogItFilter(false);
+        search.focus({ preventScroll: true });
+        void loadCourses();
+      });
+    }
     return;
   }
   const showEnrollment = user?.account_type !== "author";
