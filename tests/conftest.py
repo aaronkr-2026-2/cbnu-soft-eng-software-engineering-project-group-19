@@ -15,6 +15,22 @@ from app.main import app  # noqa: E402
 from app.routers import certificates, courses, lessons, quizzes  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def isolate_email_configuration(monkeypatch):
+    for variable in (
+        "BREVO_API_KEY",
+        "BREVO_FROM",
+        "RESEND_API_KEY",
+        "RESEND_FROM",
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "SMTP_FROM",
+        "SMTP_USERNAME",
+        "SMTP_PASSWORD",
+    ):
+        monkeypatch.delenv(variable, raising=False)
+
+
 @pytest.fixture
 def client(monkeypatch):
     with rate_limit._lock:
