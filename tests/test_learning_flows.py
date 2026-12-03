@@ -348,6 +348,27 @@ def test_course_ownership_enrollment_payment_and_language_filter(client):
     assert english_course["id"] not in {item["id"] for item in uzbek_catalog}
 
 
+def test_clearing_catalog_search_restores_published_courses_in_selected_language(client):
+    register(client, "catalog-author@example.com", "author")
+    author_headers = login(client, "catalog-author@example.com", "author")
+    python_course = create_course(client, author_headers, "Python basics")
+    web_course = create_course(client, author_headers, "Web basics")
+    english_course = create_course(client, author_headers, "English Python", language="en")
+    create_course(client, author_headers, "Unpublished course")
+
+    for course in (python_course, web_course, english_course):
+        response = client.post(f"/courses/{course['id']}/publish", headers=author_headers)
+        assert response.status_code == 200, response.text
+
+    filtered = client.get("/courses/catalog", params={"language": "uz", "q": "no matching course"})
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json() == []
+
+    restored = client.get("/courses/catalog", params={"language": "uz"})
+    assert restored.status_code == 200, restored.text
+    assert {course["id"] for course in restored.json()} == {python_course["id"], web_course["id"]}
+
+
 def test_missing_course_banner_is_regenerated_without_exposing_draft(client, monkeypatch, tmp_path):
     original_save_course_banner = _save_course_banner
     monkeypatch.setattr(courses_router, "save_course_banner", original_save_course_banner)
