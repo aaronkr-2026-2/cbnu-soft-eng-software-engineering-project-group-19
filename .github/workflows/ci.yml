@@ -84,5 +84,24 @@ jobs:
 
       - name: Validate Docker Compose configuration
         run: |
-          cp backend/.env.example backend/.env
-          docker compose --env-file .env.compose.example config --quiet
+          sed "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env
+          sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.compose.example > .env
+          docker compose config --quiet
+
+      - name: Build and smoke-test the Docker app
+        id: docker_smoke
+        run: |
+          docker compose up --build --wait --wait-timeout 180
+          curl --fail --silent --show-error --max-time 10 http://localhost:8000/health
+          page="$(curl --fail --silent --show-error --max-time 10 http://localhost:8000/app/)"
+          [[ "$page" == *"SCHOLWARD Academy"* ]]
+
+      - name: Stop the test containers
+        if: always() && steps.docker_smoke.outcome != 'skipped'
+        run: |
+          if [[ -f .env && -f backend/.env ]]; then
+            if [[ "${{ steps.docker_smoke.outcome }}" == "failure" ]]; then
+              docker compose logs --no-color
+            fi
+            docker compose down --volumes
+          fi
