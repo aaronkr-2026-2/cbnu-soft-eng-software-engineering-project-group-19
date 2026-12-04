@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://deepwiki.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19"><img alt="Ask DeepWiki" src="https://img.shields.io/badge/DeepWiki-Ask-blue"></a>
   <a href="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-SCHOLWARD_Academy-181717?logo=github&logoColor=white"></a>
+  <a href="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/actions/workflows/ci.yml"><img alt="GitHub Actions CI" src="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 SCHOLWARD Academy is a multilingual learning platform for independent learners, course authors, and organizations that verify course certificates. It brings course discovery, structured lessons, progress tracking, assessments, and certificate verification into one learning flow.
@@ -396,7 +397,9 @@ Run the API regression tests against a temporary SQLite database:
 python -m pytest -q
 ```
 
-The tests cover login and password reset, author ownership, course language and payment access, lesson completion, final exams, certificate issuance, and video skip protection. CI runs these tests and also checks Python and JavaScript syntax and Docker Compose configuration.
+The tests cover login and password reset, author ownership, course language and payment access, lesson completion, final exams, certificate issuance, and video skip protection. On every push and pull request, CI runs lint, backend tests, mobile type checks, PostgreSQL migrations, and a Docker build that checks the API and web app.
+
+For the classmate handoff, follow the [fresh-clone verification steps](docs/architecture/DEPLOYMENT.md#fresh-clone-verification).
 
 To run the syntax checks locally:
 
@@ -464,7 +467,7 @@ Enrolled learners can submit or update a 1–5 star review after completing a co
 
 ## Deployment
 
-The public demo is [SCHOLWARD Academy](https://scholward-academy.vercel.app/app/). Vercel serves the web app, Render runs the API, and Aiven hosts PostgreSQL. Use [the live health endpoint](https://scholward-academy.vercel.app/health) to confirm the service responds. See [deployment and recovery](docs/deployment.md) for the hosting layout, upload storage, and backup checks.
+The public demo is [SCHOLWARD Academy](https://scholward-academy.vercel.app/app/). Vercel serves the web app, Render runs the API, and Aiven hosts PostgreSQL. Use [the live health endpoint](https://scholward-academy.vercel.app/health) to confirm the service responds. See [deployment and recovery](docs/architecture/DEPLOYMENT.md) for the hosting layout, release steps, upload storage, and backup checks.
 
 For a local container run, install Docker Desktop, then from the repository root:
 
@@ -479,7 +482,7 @@ Set a private random `SECRET_KEY` in `backend/.env` and a long URL-safe `POSTGRE
 docker compose up --build
 ```
 
-The container waits for PostgreSQL, applies Alembic migrations, and starts the app at [http://localhost:8000/app](http://localhost:8000/app). Uploaded materials and profile pictures are stored in `backend/storage`; PostgreSQL data uses a named Docker volume. `docker compose down` keeps both. `docker compose down -v` deletes the database volume and all database records.
+The container waits for PostgreSQL, applies Alembic migrations, and starts the app at [http://localhost:8000/app](http://localhost:8000/app). New uploads are stored in PostgreSQL, which uses a named Docker volume. Older disk-only files may still be in `backend/storage`. `docker compose down` keeps both. `docker compose down -v` deletes the database volume and its records.
 
 ## Known limitations
 
@@ -502,6 +505,7 @@ The container waits for PostgreSQL, applies Alembic migrations, and starts the a
 | Week 8: midterm                       | Review checkpoint                                                    |
 | Week 9: decomposition                 | [Microservices discussion](docs/decomposition-review.md)             |
 | Week 10: security review              | [Security review and follow-up items](docs/security-audit.md)        |
+| Weekly implementation and checks      | [Build log](docs/BUILD_LOG.md)                                       |
 | Project development and AI assistance | [AI collaboration log](AI_LOG.md)                                    |
 
 SCHOLWARD Academy is the student’s project and the student wrote its code. The log records that Codex occasionally helped fix errors and run tests. The student should review it for accuracy before submission.

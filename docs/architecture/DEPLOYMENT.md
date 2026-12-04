@@ -13,6 +13,13 @@ Render uses its Free web-service plan. A cold start can delay the first request 
 
 Set `DATABASE_URL`, `SECRET_KEY`, WebAuthn settings, and mail-provider credentials in the hosting environment. For Aiven, use certificate verification and configure the project CA on the API host. Keep credentials and database backups out of Git. Configure optional AI and GlobalPay credentials only when those features are needed.
 
+## How deployments are updated
+
+1. Open a pull request against `main` and wait for CI to finish. Backend or database changes should pass both the migration check and the Docker smoke test.
+2. After merge, check the production deployment in the Vercel project dashboard and the service deployment in Render. Confirm both point to the intended revision. If automatic deployment is off for either host, trigger the deployment from that dashboard.
+3. Render builds the root [Dockerfile](../../Dockerfile). Its start command applies Alembic migrations before starting the API. Keep production environment settings and the database connection configured in Render.
+4. Open the public web app and health endpoint from the table above. For a release affecting learning or uploads, also run the matching checks in the release verification section below.
+
 ## File storage and recovery
 
 Lesson video, audio, PDF, supplementary attachments, uploaded banners, and profile photos are written to the existing PostgreSQL file and chunk tables. The combined file limit is 512 MiB. Per-file upload limits still apply. A database backup therefore contains these uploads as well as their application records.
@@ -29,6 +36,16 @@ Use a scoped, approved connection to create a PostgreSQL custom-format backup. S
 4. Open [the local app](http://localhost:8000/app) and [the local health endpoint](http://localhost:8000/health).
 
 Docker Compose applies Alembic migrations at startup. Its named PostgreSQL volume keeps local application records between restarts.
+
+## Fresh-clone verification
+
+Ask a classmate to use a new checkout of the revision being submitted. Start with the local container steps above and use local test credentials.
+
+1. Clone the repository into an empty directory and note the commit with `git rev-parse --short HEAD`.
+2. Run `docker compose config --quiet`, then `docker compose up --build --wait`.
+3. Open [the local health endpoint](http://localhost:8000/health). It should return `{"status":"healthy"}`. Open the web app and check that the catalog page loads.
+4. Register a test learner and sign in. Confirm that the learner dashboard opens.
+5. Run `docker compose down`. Add the commit, date, and observed results to the [Build Log](../BUILD_LOG.md).
 
 ## Release verification
 
