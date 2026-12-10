@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://deepwiki.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19"><img alt="Ask DeepWiki" src="https://img.shields.io/badge/DeepWiki-Ask-blue"></a>
   <a href="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19"><img alt="GitHub repository" src="https://img.shields.io/badge/GitHub-SCHOLWARD_Academy-181717?logo=github&logoColor=white"></a>
+  <a href="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/actions/workflows/ci.yml"><img alt="GitHub Actions CI" src="https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
 SCHOLWARD Academy is a multilingual learning platform for independent learners, course authors, and organizations that verify course certificates. It brings course discovery, structured lessons, progress tracking, assessments, and certificate verification into one learning flow.
@@ -27,7 +27,34 @@ The backend uses FastAPI, SQLAlchemy, Alembic, and PostgreSQL. The frontend is a
   <a href="https://developer.mozilla.org/en-US/docs/Web/CSS"><img alt="CSS3" src="https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white"></a>
 </p>
 
+## Team
+
+- [mirzakhidovic-o2](https://github.com/mirzakhidovic-o2) — project development and submission.
+- [dustmuhammadakbarov](https://github.com/dustmuhammadakbarov) — Group 19 teammate and submitter on [PR #3](https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/pull/3) and [PR #4](https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19/pull/4). Individual commit attribution still needs verification.
+
+## Docker quick start
+
+Install Git and Docker with Compose v2. In a new checkout, run:
+
+```bash
+git clone https://github.com/aaronkr-2026-2/cbnu-soft-eng-software-engineering-project-group-19.git
+cd cbnu-soft-eng-software-engineering-project-group-19
+umask 077
+test -f .env || sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env.compose.example > .env
+test -f backend/.env || sed "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" backend/.env.example > backend/.env
+docker compose up --build --wait
+curl --fail http://localhost:8000/health
+```
+
+Open `http://localhost:8000/app/` to browse the catalogue. The health request should return `{"status":"healthy"}`. Run `docker compose down` to stop the app and keep the local database. See the [run guide](docs/guides/RUN.md) for troubleshooting.
+
 ## Contents
+
+- [Team](#team)
+- [Docker quick start](#docker-quick-start)
+- [Documentation index](docs/README.md)
+- [License](#license)
+- [AI use](#ai-use)
 
 - [Existing features list](#existing-features-list)
 - [Requirements and quick start](#requirements-and-quick-start)
@@ -396,7 +423,9 @@ Run the API regression tests against a temporary SQLite database:
 python -m pytest -q
 ```
 
-The tests cover login and password reset, author ownership, course language and payment access, lesson completion, final exams, certificate issuance, and video skip protection. CI runs these tests and also checks Python and JavaScript syntax and Docker Compose configuration.
+The tests cover login and password reset, author ownership, course language and payment access, lesson completion, final exams, certificate issuance, and video skip protection. On every push and pull request, CI runs lint, backend tests, mobile type checks, PostgreSQL migrations, and a Docker build that checks the API and web app.
+
+For the classmate handoff, follow the [fresh-clone verification steps](docs/architecture/DEPLOYMENT.md#fresh-clone-verification).
 
 To run the syntax checks locally:
 
@@ -464,7 +493,7 @@ Enrolled learners can submit or update a 1–5 star review after completing a co
 
 ## Deployment
 
-The public demo is [SCHOLWARD Academy](https://scholward-academy.vercel.app/app/). Vercel serves the web app, Render runs the API, and Aiven hosts PostgreSQL. Use [the live health endpoint](https://scholward-academy.vercel.app/health) to confirm the service responds. See [deployment and recovery](docs/deployment.md) for the hosting layout, upload storage, and backup checks.
+The public demo is [SCHOLWARD Academy](https://scholward-academy.vercel.app/app/). Vercel serves the web app, Render runs the API, and Aiven hosts PostgreSQL. Use [the live health endpoint](https://scholward-academy.vercel.app/health) to confirm the service responds. See [deployment and recovery](docs/architecture/DEPLOYMENT.md) for the hosting layout, release steps, upload storage, and backup checks.
 
 For a local container run, install Docker Desktop, then from the repository root:
 
@@ -479,7 +508,7 @@ Set a private random `SECRET_KEY` in `backend/.env` and a long URL-safe `POSTGRE
 docker compose up --build
 ```
 
-The container waits for PostgreSQL, applies Alembic migrations, and starts the app at [http://localhost:8000/app](http://localhost:8000/app). Uploaded materials and profile pictures are stored in `backend/storage`; PostgreSQL data uses a named Docker volume. `docker compose down` keeps both. `docker compose down -v` deletes the database volume and all database records.
+The container waits for PostgreSQL, applies Alembic migrations, and starts the app at [http://localhost:8000/app](http://localhost:8000/app). New uploads are stored in PostgreSQL, which uses a named Docker volume. Older disk-only files may still be in `backend/storage`. `docker compose down` keeps both. `docker compose down -v` deletes the database volume and its records.
 
 ## Known limitations
 
@@ -488,22 +517,15 @@ The container waits for PostgreSQL, applies Alembic migrations, and starts the a
 - The public demo requires separate release validation for real GlobalPay transactions, iOS signing, and physical-device testing.
 
 - The personas are retrospective product assumptions, not findings from completed interviews.
-- Team member names and roles were not available in the supplied files and should be added if required for the course submission.
 
 ## Project records
 
-| Course milestone                      | Project record                                                       |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| Weeks 2–3: idea, stack, and vision    | [Pitch and product vision](docs/vision-and-pitch.md)                 |
-| Week 4: personas and stories          | [Personas and user stories](docs/personas-and-user-stories.md)       |
-| Week 5: Agile/Scrum retrofit          | [Lightweight Agile process](docs/agile-process.md)                   |
-| Week 6: architecture                  | [Architecture and critique](docs/architecture-and-critique.md)       |
-| Week 7: cloud deployment              | Public demo on Vercel with the API on Render and PostgreSQL on Aiven |
-| Week 8: midterm                       | Review checkpoint                                                    |
-| Week 9: decomposition                 | [Microservices discussion](docs/decomposition-review.md)             |
-| Week 10: security review              | [Security review and follow-up items](docs/security-audit.md)        |
-| Project development and AI assistance | [AI collaboration log](AI_LOG.md)                                    |
+The [documentation index](docs/README.md) lists the required weekly reports. The [conference PowerPoint](reports/SCHOLWARD-Academy.pptx) is in the reports folder.
 
-SCHOLWARD Academy is the student’s project and the student wrote its code. The log records that Codex occasionally helped fix errors and run tests. The student should review it for accuracy before submission.
+## License
 
-# StadyFlow
+Original project code is available under the [MIT License](LICENSE). Linked videos and other third-party material remain subject to their applicable terms.
+
+## AI use
+
+The [AI use log](AI_LOG.md) records observed assistance and identifies milestones where the original record is incomplete. The team is responsible for reviewing and verifying submitted work.

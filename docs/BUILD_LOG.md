@@ -42,3 +42,17 @@
 - Ran Prettier and the mobile TypeScript checker locally. Both passed with zero errors.
 - Added a GitHub Actions step to install mobile dependencies from the lockfile and run type checks
   on every push and pull request.
+
+## 2026-12-04 · Documentation handoff and Docker CI
+
+- Documented where the public demo runs, how to deploy a revision, and which URLs to check after deployment.
+- Added the README CI badge and a repeatable fresh-clone procedure for a classmate.
+- Added a CI step that builds and starts the Docker Compose stack, checks the API and web page, and removes the disposable test database volume afterward.
+- A classmate still needs to run the fresh-clone procedure and record the result for the submission.
+
+## 2026-12-10 · Final repository checklist
+
+- Added the required weekly documentation paths, documentation index, API entry point, two ADRs, PR template and MIT license.
+- Recorded the submission sprint and board, the AI use evidence available from the project history, and an assisted review of the original Docker CI diff.
+- Ran all 50 backend tests in an isolated checkout. Verified the README and documentation links, including the public demo.
+- A classmate's independent run, independent review and individual commit attribution require separate confirmation.
