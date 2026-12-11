@@ -9,7 +9,7 @@ from pypdf import PdfReader
 
 from app.core.catalog_art import render_subject_banner
 from app.database import get_db
-from app.models import Course, Lesson
+from app.models import AssignmentTranslation, Course, Lesson, LessonAssignment
 from app.routers import progress
 from migrations.academy_video_content import IT_COURSES, video_key
 from migrations.language_starters import COPY, LESSONS, PHRASES, USAGE
@@ -245,3 +245,82 @@ def test_starter_videos_and_course_copy_follow_the_selected_languages(client):
         assert PHRASES[unit]["ko"][0] in lesson["content"]
         assert lesson["resource_url"] is None
         assert lesson["external_video_url"].endswith(youtube_migration.YOUTUBE["ko"][unit])
+
+
+def test_written_exercises_cover_all_catalog_editions_and_preserve_edits(client, monkeypatch):
+    seeding = import_module("migrations.versions.9b1e4a62d850_seed_catalog_written_exercises")
+    with contextmanager(client.app.dependency_overrides[get_db])() as db:
+        seed_language_courses(db.connection())
+        owner = db.query(Course.owner_id).first()[0]
+        for locale, subjects in IT_COURSES.items():
+            for subject, course_id in subjects.items():
+                course = Course(
+                    id=UUID(course_id),
+                    owner_id=owner,
+                    title=f"{subject} ({locale})",
+                    language=locale,
+                    is_published=True,
+                )
+                db.add(course)
+                db.flush()
+                for position in (1, 2, 3):
+                    db.add(
+                        Lesson(
+                            course_id=course.id,
+                            position=position,
+                            title=f"Unit {position}",
+                            content="Starter material",
+                        )
+                    )
+        db.flush()
+        seeding.seed_written_exercises(db.connection())
+        assignments = db.query(LessonAssignment).all()
+        count = 3 * (len(LANGUAGE_PAIRS) + sum(len(subjects) for subjects in IT_COURSES.values()))
+        assert len(assignments) == count == 60
+        assert all(item.required and item.grading_criteria for item in assignments)
+        assert db.query(AssignmentTranslation).count() == count * 3
+        last = assignments[-1]
+        last.title = "Author's own title"
+        db.flush()
+        seeding.seed_written_exercises(db.connection())
+        assert db.query(LessonAssignment).count() == count
+        assert db.query(AssignmentTranslation).count() == count * 3
+        db.expire(last)
+        assert last.title == "Author's own title"
+        db.commit()
+
+    course_id = seeding.language_content_id("uz", "ko")
+    lesson_id = seeding.language_content_id(course_id, "lesson", 0)
+    course = f"/courses/{course_id}"
+    email = "written-exercise-learner@example.com"
+    register(client, email)
+    learner = login(client, email)
+    assert client.post(f"{course}/enroll", headers=learner).status_code == 201
+    assignment = f"{course}/lessons/{lesson_id}/assignment"
+    exercise = client.get(f"{assignment}?language=en", headers=learner).json()
+    assert exercise["title"] == "Greetings and introductions"
+    assert "Write three lines in Korean" in exercise["instructions"]
+    assert exercise["ai_grading"] and exercise["required"]
+    assert exercise["grading_criteria"] is None
+
+    def grade(prompt, criteria, answer, maximum, language):
+        assert "koreys" in prompt
+        assert "안녕하세요!" in criteria and "Korean" in criteria
+        assert answer.startswith("안녕하세요!")
+        assert language == "en"
+        return maximum, "Correct. You greeted, introduced yourself and asked a name.", True
+
+    monkeypatch.setattr("app.routers.assignments.grade_assignment", grade)
+    assert (
+        client.post(f"{course}/progress/lessons/{lesson_id}/complete", headers=learner).status_code
+        == 200
+    )
+    quiz = f"{course}/lessons/{lesson_id}/quiz"
+    assert client.get(quiz, headers=learner).status_code == 409
+    result = client.post(
+        f"{assignment}/submissions?language=en",
+        headers=learner,
+        json={"answer": "안녕하세요!\n제 이름은 미나예요.\n이름이 뭐예요?"},
+    )
+    assert result.status_code == 200 and result.json()["passed"]
+    assert client.get(quiz, headers=learner).status_code == 200
