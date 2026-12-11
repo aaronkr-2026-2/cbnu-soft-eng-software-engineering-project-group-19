@@ -81,6 +81,7 @@ class CourseCatalogResponse(BaseModel):
     display_language: str = "uz"
     translated: bool = False
     banner_url: str | None = None
+    completed_learners: int = 0
 
 
 class CourseOutlineLesson(BaseModel):

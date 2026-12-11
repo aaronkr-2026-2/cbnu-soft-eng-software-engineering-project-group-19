@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, Response
 import jwt
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.catalog_art import render_subject_banner
@@ -44,8 +44,10 @@ from app.models import (
     CourseModuleTranslation,
     CourseReview,
     CourseTranslation,
+    Enrollment,
     Lesson,
     LessonMaterial,
+    LessonProgress,
     LessonTranslation,
     User,
 )
@@ -150,10 +152,38 @@ def to_response(course: Course) -> CourseResponse:
     )
 
 
+def catalog_completion_counts(db: Session, course_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    if not course_ids:
+        return {}
+    totals = (
+        select(Lesson.course_id, func.count().label("lesson_count"))
+        .where(Lesson.course_id.in_(course_ids))
+        .group_by(Lesson.course_id)
+        .subquery()
+    )
+    completed = (
+        select(Lesson.course_id, LessonProgress.user_id)
+        .join(LessonProgress, LessonProgress.lesson_id == Lesson.id)
+        .join(
+            Enrollment,
+            and_(
+                Enrollment.course_id == Lesson.course_id,
+                Enrollment.user_id == LessonProgress.user_id,
+            ),
+        )
+        .join(totals, totals.c.course_id == Lesson.course_id)
+        .group_by(Lesson.course_id, LessonProgress.user_id, totals.c.lesson_count)
+        .having(func.count() == totals.c.lesson_count)
+        .subquery()
+    )
+    rows = db.execute(select(completed.c.course_id, func.count()).group_by(completed.c.course_id))
+    return {course_id: count for course_id, count in rows}
+
+
 def to_catalog_response(
-    course: Course, language: str = "uz", db: Session | None = None
+    course: Course, language: str, db: Session, *, completed_learners: int
 ) -> CourseCatalogResponse:
-    translation = get_course_translation(course, language, db) if db else None
+    translation = get_course_translation(course, language, db)
     return CourseCatalogResponse(
         id=str(course.id),
         title=translation.title if translation else course.title,
@@ -166,6 +196,7 @@ def to_catalog_response(
         display_language=translation.language if translation else course.language,
         translated=translation is not None,
         banner_url=course_banner_url(course),
+        completed_learners=completed_learners,
     )
 
 
@@ -191,7 +222,11 @@ def list_published_courses(
             )
         )
     courses = query.order_by(Course.created_at.desc()).all()
-    return [to_catalog_response(course, language, db) for course in courses]
+    counts = catalog_completion_counts(db, [course.id for course in courses])
+    return [
+        to_catalog_response(course, language, db, completed_learners=counts.get(course.id, 0))
+        for course in courses
+    ]
 
 
 @router.get("/catalog/{course_id}/outline", response_model=CourseOutlineResponse)
@@ -301,7 +336,8 @@ def get_published_course(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Published course not found",
         )
-    return to_catalog_response(course, language, db)
+    count = catalog_completion_counts(db, [course_id]).get(course_id, 0)
+    return to_catalog_response(course, language, db, completed_learners=count)
 
 
 def get_owned_course(

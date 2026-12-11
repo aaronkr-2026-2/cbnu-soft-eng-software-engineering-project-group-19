@@ -932,6 +932,13 @@ def test_course_analytics_counts_completions_and_first_incomplete_lesson(client)
     assert result["started_learners"] == 4
     assert result["completed_learners"] == 1
     assert result["completion_rate"] == 20
+    catalog_url = "/courses/catalog"
+    public_catalog = client.get(catalog_url).json()
+    course_id = course.rsplit("/", 1)[-1]
+    catalog_course = next(item for item in public_catalog if item["id"] == course_id)
+    assert catalog_course["completed_learners"] == 1
+    public_course = client.get(f"{catalog_url}/{course_id}").json()
+    assert public_course["completed_learners"] == result["completed_learners"]
     assert result["lessons"] == [
         {
             "lesson_id": first,
