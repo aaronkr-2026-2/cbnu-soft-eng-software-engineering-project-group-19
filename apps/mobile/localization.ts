@@ -59,6 +59,12 @@ const messages = {
     "Проверяем ответ…",
     "답안을 채점 중입니다…",
   ],
+  assignmentNoAiGrade: [
+    "AI bahosi hali chiqmadi. Javobingiz saqlandi, uni qayta yuborishingiz mumkin.",
+    "No AI grade was returned. Your answer was saved and you can submit it again.",
+    "Оценка ИИ не получена. Ответ сохранён, его можно отправить повторно.",
+    "AI 평가 결과가 나오지 않았어요. 답변은 저장되었으며 다시 제출할 수 있어요.",
+  ],
   assignmentPending: [
     "Javob muallif bahosini kutyapti.",
     "Waiting for the author to grade your answer.",

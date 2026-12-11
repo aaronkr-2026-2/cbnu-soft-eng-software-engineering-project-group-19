@@ -3843,7 +3843,83 @@ body[dir="rtl"] {
 }
 .assignment-submit-form {
   display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  min-width: 0;
+}
+.assignment-answer-editor {
+  display: grid;
   gap: 10px;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #f3f6f0;
+}
+.assignment-answer-editor label {
+  color: var(--ink);
+  font-weight: 800;
+}
+.assignment-answer-editor textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 156px;
+  padding: 13px 14px;
+  border: 1px solid #b2bcaf;
+  border-radius: 11px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(16px, 1em);
+  line-height: 1.6;
+  resize: vertical;
+}
+.assignment-answer-editor textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.assignment-answer-editor textarea:focus-visible {
+  border-color: var(--accent-ink);
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.assignment-answer-count {
+  justify-self: end;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.assignment-submit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 16px;
+}
+.assignment-submit-actions .button {
+  min-height: 44px;
+}
+.assignment-submit-actions .button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.assignment-submit-actions .assignment-form-message {
+  flex: 1 1 160px;
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.assignment-submit-actions .assignment-form-message:empty {
+  display: none;
+}
+.assignment-submit-actions .assignment-form-message.is-error {
+  color: #a33127;
+}
+@media (max-width: 560px) {
+  .assignment-submit-actions .button {
+    width: 100%;
+  }
 }
 .supplemental-material-editor {
   margin: 14px 0;

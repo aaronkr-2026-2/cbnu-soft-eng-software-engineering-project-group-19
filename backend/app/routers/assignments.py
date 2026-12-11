@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
@@ -28,6 +29,7 @@ from app.models import (
 )
 
 router = APIRouter(tags=["Lesson assignments"])
+logger = logging.getLogger(__name__)
 
 
 def lesson_context(
@@ -213,14 +215,16 @@ def submit_assignment(
     rules = (assignment.instructions, assignment.grading_criteria, assignment.max_score)
     answer = submission_data.answer
     grade = None
+    submission_status = "submitted"
     if rules[1]:
         # Release the read transaction while the external grading service runs.
         db.rollback()
         try:
             grade = grade_assignment(rules[0], rules[1], answer, rules[2], language)
-        except (AIConfigurationError, AIProviderError):
-            # The author can grade the saved submission if AI is unavailable.
-            pass
+            submission_status = "graded"
+        except (AIConfigurationError, AIProviderError) as error:
+            submission_status = "ai_unavailable"
+            logger.warning("Assignment grading unavailable: %s", error)
     assignment = db.query(LessonAssignment).filter_by(id=assignment_id).with_for_update().first()
     if assignment is None:
         raise HTTPException(status_code=404, detail="Assignment not found")
@@ -242,7 +246,7 @@ def submit_assignment(
     now = datetime.now(timezone.utc)
     submission.answer = answer
     submission.submitted_at = now
-    submission.status = "graded" if grade else "submitted"
+    submission.status = submission_status
     submission.score, submission.feedback, submission.passed = (
         grade if grade else (None, None, None)
     )
