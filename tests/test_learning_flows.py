@@ -1584,3 +1584,78 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
     assert passed["score"] == 10 and "to‘rt" in passed["feedback"]
     assert not client.get(f"{course}/lessons", headers=learner).json()[1]["locked"]
     assert client.post(complete_second, headers=learner).status_code == 200
+
+
+def test_failed_quiz_locks_previously_completed_lesson_and_its_media(client):
+    register(client, "relock-author@example.com", "author")
+    register(client, "relock-learner@example.com")
+    author = login(client, "relock-author@example.com", "author")
+    learner = login(client, "relock-learner@example.com")
+    course = f"/courses/{create_course(client, author)['id']}"
+    first, second = [
+        client.post(
+            f"{course}/lessons",
+            headers=author,
+            json={"title": f"Lesson {i}", "content": f"Lesson {i} content", "position": i},
+        ).json()["id"]
+        for i in (1, 2)
+    ]
+    pdf_headers = {**author, "Content-Type": "application/pdf"}
+    upload = client.put(
+        f"{course}/lessons/{second}/resource", headers=pdf_headers, content=b"%PDF-1.4 main"
+    )
+    assert upload.status_code == 200
+    uploaded_material = client.post(
+        f"{course}/lessons/{second}/materials?title=Notes",
+        headers=pdf_headers,
+        content=b"%PDF-1.4 notes",
+    )
+    assert uploaded_material.status_code == 201
+    assert client.post(f"{course}/publish", headers=author).status_code == 200
+    assert client.post(f"{course}/enroll", headers=learner).status_code == 201
+    first_complete = f"{course}/progress/lessons/{first}/complete"
+    second_complete = f"{course}/progress/lessons/{second}/complete"
+    assert client.post(first_complete, headers=learner).status_code == 200
+    assert client.post(second_complete, headers=learner).status_code == 200
+    unlocked = client.get(f"{course}/lessons", headers=learner).json()[1]
+    saved_urls = [unlocked["resource_url"], unlocked["materials"][0]["resource_url"]]
+    assert all(client.get(url).status_code == 200 for url in saved_urls)
+
+    # The author's newly added quiz applies even to learners with old completion records.
+    quiz = f"{course}/lessons/{first}/quiz"
+    created = client.post(
+        quiz,
+        headers=author,
+        json={
+            "title": "First lesson quiz",
+            "questions": [
+                {"prompt": "Three plus one?", "choices": ["Four", "Five"], "correct_index": 0},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    question_id = created.json()["questions"][0]["id"]
+
+    def answer(choice):
+        return client.post(
+            f"{quiz}/attempts",
+            headers=learner,
+            json={"answers": [{"question_id": question_id, "selected_index": choice}]},
+        )
+
+    failed = answer(1)
+    assert failed.status_code == 201 and not failed.json()["passed"]
+    locked = client.get(f"{course}/lessons", headers=learner).json()[1]
+    assert locked["locked"] and locked["content"] == ""
+    assert locked["resource_url"] is None and not locked["materials"]
+    assert client.post(second_complete, headers=learner).status_code == 409
+    assert all(client.get(url).status_code == 409 for url in saved_urls)
+    assert client.get(upload.json()["resource_url"]).status_code == 200
+
+    assert client.post(first_complete, headers=learner).status_code == 200
+    assert client.get(f"{course}/lessons", headers=learner).json()[1]["locked"]
+    passed = answer(0)
+    assert passed.status_code == 201 and passed.json()["passed"]
+    restored = client.get(f"{course}/lessons", headers=learner).json()[1]
+    assert not restored["locked"] and restored["content"] == "Lesson 2 content"
+    assert all(client.get(url).status_code == 200 for url in saved_urls)

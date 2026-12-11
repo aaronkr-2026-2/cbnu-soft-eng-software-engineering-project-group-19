@@ -54,11 +54,14 @@ def create_password_reset_token(user_id: str, token_version: int) -> str:
     )
 
 
-def create_lesson_resource_token(course_id: str, lesson_id: str, resource_key: str) -> str:
+def create_lesson_resource_token(
+    course_id: str, lesson_id: str, resource_key: str, *, user_id: str
+) -> str:
     expires = datetime.now(timezone.utc) + timedelta(hours=2)
     return jwt.encode(
         {
             "typ": "lesson_resource",
+            "sub": user_id,
             "course_id": course_id,
             "lesson_id": lesson_id,
             "resource_key": resource_key,
@@ -70,12 +73,13 @@ def create_lesson_resource_token(course_id: str, lesson_id: str, resource_key: s
 
 
 def create_lesson_material_token(
-    course_id: str, lesson_id: str, material_id: str, resource_key: str
+    course_id: str, lesson_id: str, material_id: str, resource_key: str, *, user_id: str
 ) -> str:
     expires = datetime.now(timezone.utc) + timedelta(hours=2)
     return jwt.encode(
         {
             "typ": "lesson_material",
+            "sub": user_id,
             "course_id": course_id,
             "lesson_id": lesson_id,
             "material_id": material_id,

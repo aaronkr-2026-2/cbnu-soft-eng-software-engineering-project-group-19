@@ -39,7 +39,7 @@ from app.core.security import (
     create_lesson_material_token,
     create_lesson_resource_token,
 )
-from app.core.learning_sequence import lesson_order, sequence_status
+from app.core.learning_sequence import lesson_order, require_lesson_access, sequence_status
 from app.database import get_db
 from app.models import (
     Course,
@@ -147,11 +147,13 @@ def to_response(
     lesson: Lesson,
     course: Course | None = None,
     translation: LessonTranslation | None = None,
+    *,
+    user_id: uuid.UUID,
 ) -> LessonResponse:
     resource_url = None
     if lesson.resource_key:
         token = create_lesson_resource_token(
-            str(lesson.course_id), str(lesson.id), lesson.resource_key
+            str(lesson.course_id), str(lesson.id), lesson.resource_key, user_id=str(user_id)
         )
         resource_url = f"/courses/{lesson.course_id}/lessons/{lesson.id}/resource?token={token}"
     banner_url = None
@@ -184,7 +186,7 @@ def to_response(
                 resource_type=material.resource_type,
                 resource_url=(
                     f"/courses/{lesson.course_id}/lessons/{lesson.id}/materials/{material.id}/file?token="
-                    f"{create_lesson_material_token(str(lesson.course_id), str(lesson.id), str(material.id), material.resource_key)}"
+                    f"{create_lesson_material_token(str(lesson.course_id), str(lesson.id), str(material.id), material.resource_key, user_id=str(user_id))}"
                 ),
                 resource_mime_type=material.resource_mime_type,
                 position=material.position,
@@ -310,7 +312,7 @@ def create_lesson(
         )
         image = render_lesson_topic_banner(course, lesson)
     store_lesson_banner(lesson, image, db)
-    return to_response(lesson, course)
+    return to_response(lesson, course, user_id=current_user.id)
 
 
 @router.delete("/{lesson_id}/resource", status_code=status.HTTP_204_NO_CONTENT)
@@ -378,7 +380,7 @@ async def upload_lesson_resource(
         db.refresh(lesson)
     if old_resource_key:
         legacy_resource_path(old_resource_key).unlink(missing_ok=True)
-    return to_response(lesson, course)
+    return to_response(lesson, course, user_id=current_user.id)
 
 
 @router.post(
@@ -440,7 +442,11 @@ async def add_lesson_material(
             db.add(material)
         db.commit()
     token = create_lesson_material_token(
-        str(course_id), str(lesson_id), str(created.id), created.resource_key
+        str(course_id),
+        str(lesson_id),
+        str(created.id),
+        created.resource_key,
+        user_id=str(current_user.id),
     )
     return LessonMaterialResponse(
         id=str(created.id),
@@ -480,7 +486,11 @@ def reorder_lesson_material(
         item.position = index
     db.commit()
     token = create_lesson_material_token(
-        str(course_id), str(lesson_id), str(selected.id), selected.resource_key
+        str(course_id),
+        str(lesson_id),
+        str(selected.id),
+        selected.resource_key,
+        user_id=str(current_user.id),
     )
     return LessonMaterialResponse(
         id=str(selected.id),
@@ -523,6 +533,21 @@ def delete_lesson_material(
     legacy_resource_path(key).unlink(missing_ok=True)
 
 
+def require_media_access(lesson: Lesson, payload: dict, db: Session) -> None:
+    try:
+        user_id = uuid.UUID(payload.get("sub", ""))
+    except (TypeError, ValueError, AttributeError):
+        raise HTTPException(
+            status_code=401, detail="Lesson media link expired or invalid"
+        ) from None
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Lesson media link expired or invalid")
+    course = get_readable_course(lesson.course_id, user, db)
+    if course.owner_id != user.id:
+        require_lesson_access(lesson, user.id, db)
+
+
 @router.get("/{lesson_id}/materials/{material_id}/file")
 def read_lesson_material(
     course_id: uuid.UUID,
@@ -536,9 +561,11 @@ def read_lesson_material(
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError as error:
         raise HTTPException(status_code=401, detail="Material link expired or invalid") from error
+    lesson = db.query(Lesson).filter_by(id=lesson_id, course_id=course_id).first()
     material = db.query(LessonMaterial).filter_by(id=material_id, lesson_id=lesson_id).first()
     if (
-        material is None
+        lesson is None
+        or material is None
         or payload.get("typ") != "lesson_material"
         or payload.get("course_id") != str(course_id)
         or payload.get("lesson_id") != str(lesson_id)
@@ -546,6 +573,7 @@ def read_lesson_material(
         or payload.get("resource_key") != material.resource_key
     ):
         raise HTTPException(status_code=404, detail="Course material not found")
+    require_media_access(lesson, payload, db)
     return resource_response(
         db, material.resource_key, material.resource_mime_type, request.headers.get("range")
     )
@@ -580,6 +608,7 @@ def read_lesson_resource(
             status_code=status.HTTP_404_NOT_FOUND, detail="Course resource not found"
         )
 
+    require_media_access(lesson, payload, db)
     return resource_response(
         db, lesson.resource_key, lesson.resource_mime_type, request.headers.get("range")
     )
@@ -604,7 +633,7 @@ def list_lessons(
     for lesson in lessons:
         translation = get_lesson_translation(lesson, course, language, db, deadline=deadline)
         if lesson.id in accessible:
-            responses.append(to_response(lesson, course, translation))
+            responses.append(to_response(lesson, course, translation, user_id=current_user.id))
         else:
             responses.append(
                 LessonResponse(
@@ -707,7 +736,7 @@ async def upload_lesson_banner(
         if len(image) > MAX_BANNER_BYTES:
             raise HTTPException(status_code=413, detail="Banner must be 8 MB or smaller")
     store_author_lesson_banner(lesson, bytes(image), content_type, db)
-    return to_response(lesson, course)
+    return to_response(lesson, course, user_id=current_user.id)
 
 
 @router.post("/{lesson_id}/banner/generate", response_model=LessonResponse)
@@ -729,7 +758,7 @@ def create_lesson_banner(
         logger.warning("AI banner generation failed for lesson %s: %s", lesson.id, exc)
         image_bytes = render_lesson_topic_banner(course, lesson)
     store_lesson_banner(lesson, image_bytes, db)
-    return to_response(lesson, course)
+    return to_response(lesson, course, user_id=current_user.id)
 
 
 @router.put("/{lesson_id}", response_model=LessonResponse)
@@ -808,7 +837,7 @@ def update_lesson(
             logger.warning("AI banner refresh failed for lesson %s: %s", lesson.id, exc)
             image_bytes = render_lesson_topic_banner(course, lesson)
         store_lesson_banner(lesson, image_bytes, db)
-    return to_response(lesson, course)
+    return to_response(lesson, course, user_id=current_user.id)
 
 
 @router.delete("/{lesson_id}", status_code=status.HTTP_204_NO_CONTENT)
