@@ -624,16 +624,15 @@ def list_lessons(
     course = get_readable_course(course_id, current_user, db)
     lessons = db.query(Lesson).filter(Lesson.course_id == course.id).order_by(*lesson_order()).all()
     deadline = monotonic() + TRANSLATION_LIST_BUDGET_SECONDS
-    accessible = (
-        {lesson.id for lesson in lessons}
-        if course.owner_id == current_user.id
-        else sequence_status(course.id, current_user.id, db)[0]
-    )
+    is_owner = course.owner_id == current_user.id
+    accessible = {} if is_owner else sequence_status(course.id, current_user.id, db)[0]
     responses = []
     for lesson in lessons:
         translation = get_lesson_translation(lesson, course, language, db, deadline=deadline)
-        if lesson.id in accessible:
-            responses.append(to_response(lesson, course, translation, user_id=current_user.id))
+        if is_owner or lesson.id in accessible:
+            response = to_response(lesson, course, translation, user_id=current_user.id)
+            response.quiz_status = accessible.get(lesson.id)
+            responses.append(response)
         else:
             responses.append(
                 LessonResponse(

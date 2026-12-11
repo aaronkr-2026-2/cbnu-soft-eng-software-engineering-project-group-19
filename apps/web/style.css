@@ -1241,6 +1241,11 @@ body[dir="rtl"] {
   flex: 1 1 10rem;
   min-width: 0;
 }
+.lesson-quiz-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
 .lesson-content > .lesson-copy {
   max-width: 78ch;
 }

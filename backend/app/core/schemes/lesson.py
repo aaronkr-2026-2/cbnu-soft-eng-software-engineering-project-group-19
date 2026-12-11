@@ -89,12 +89,16 @@ class LessonMaterialResponse(BaseModel):
     position: int
 
 
+QuizStatus = Literal["unavailable", "lesson_incomplete", "assignment_pending", "ready"]
+
+
 class LessonResponse(BaseModel):
     id: str
     course_id: str
     title: str
     content: str
     locked: bool = False
+    quiz_status: QuizStatus | None = None
     resource_type: str = "text"
     resource_url: str | None = None
     resource_mime_type: str | None = None
