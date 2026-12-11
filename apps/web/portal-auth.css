@@ -1,0 +1,306 @@
+.portal-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.portal-card {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 36px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: 0 22px 70px rgba(48, 37, 31, 0.12);
+}
+.portal-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: clamp(24px, 4vw, 36px);
+}
+.portal-language {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+  color: #315c47;
+}
+.portal-language::before {
+  position: absolute;
+  inset: 5px 0;
+  border: 1px solid #bdcdbd;
+  border-radius: 10px;
+  background: #f3f7ee;
+  pointer-events: none;
+  content: "";
+}
+.portal-language select {
+  position: relative;
+  appearance: none;
+  min-height: 44px;
+  max-width: 100%;
+  padding-block: 0;
+  padding-inline: 27px 24px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #233e30;
+  font: 650 14px var(--font);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .portal-language:hover::before {
+    border-color: #799682;
+    background: #e8f0e5;
+  }
+}
+.portal-language select:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+.portal-language-icon,
+.portal-language::after {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.portal-language-icon {
+  inset-inline-start: 8px;
+  font-size: 14px;
+  transform: translateY(-50%);
+}
+.portal-language::after {
+  content: "";
+  inset-inline-end: 10px;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+@media (max-width: 420px) {
+  .portal-heading {
+    column-gap: 10px;
+  }
+  .portal-heading .brand {
+    gap: 6px;
+    font-size: 15px;
+  }
+  .portal-heading .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+}
+.portal-eyebrow {
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+.portal-card h1 {
+  margin: 10px 0;
+  font: 750 clamp(28px, 7vw, 38px)/1.12 var(--display);
+  letter-spacing: -1.5px;
+}
+.portal-description {
+  min-height: 42px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.portal-card .auth-tabs {
+  margin-top: 24px;
+}
+.portal-card .auth-form {
+  margin-top: 22px;
+}
+.portal-switch,
+.portal-home {
+  display: block;
+  margin: 20px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.portal-switch a,
+.portal-home {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.portal-home {
+  margin-top: 24px;
+}
+.author-menu {
+  margin: 20px 0 28px;
+}
+.author-menu a {
+  scroll-margin-top: 100px;
+}
+#resetRequestForm[hidden],
+#resetConfirmForm[hidden] {
+  display: none !important;
+}
+#portalMessage {
+  color: var(--muted);
+}
+#portalMessage[data-state="pending"] {
+  color: var(--accent-ink);
+}
+#portalMessage[data-state="credentials-error"] {
+  color: #a33529;
+}
+#portalForm input[name="email"]:user-invalid,
+#portalForm .reset-password-input:has(input:user-invalid) {
+  border-color: #a33529;
+}
+.reset-password-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.auth-form .reset-password-field label {
+  margin-bottom: 0;
+}
+.reset-password-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #becfc0;
+  border-radius: 12px;
+  background: #f9f5ec;
+}
+.reset-password-input:focus-within {
+  border-color: var(--accent-ink);
+  box-shadow: 0 0 0 3px #345f4926;
+}
+.portal-shell .auth-form .reset-password-input input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+}
+.reset-password-toggle {
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #345f49;
+  cursor: pointer;
+}
+.reset-password-toggle::before {
+  position: absolute;
+  inset: 7px;
+  border: 1px solid #c2d3c3;
+  border-radius: 50%;
+  background: #e5eee1;
+  content: "";
+}
+.reset-password-toggle::after {
+  position: relative;
+  width: 19px;
+  height: 19px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M7.5%2016h9M2.5%2016h2M19.5%2016h2M12%206v3M5.5%209l2%202M18.5%209l-2%202%22%2F%3E%3C%2Fsvg%3E")
+    center / contain no-repeat;
+  content: "";
+}
+@media (hover: hover) {
+  .reset-password-toggle:hover::before {
+    border-color: #8fae96;
+    background: #dbe8d7;
+  }
+}
+.reset-password-toggle[data-password-visible] {
+  color: #fffaf1;
+}
+.reset-password-toggle[data-password-visible]::before {
+  border-color: #2d5442;
+  background: #345f49;
+}
+.reset-password-toggle:active::before {
+  box-shadow: inset 0 2px 3px #203f3026;
+}
+.reset-password-toggle:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -4px;
+}
+@media (forced-colors: active) {
+  .reset-password-toggle::before {
+    border-color: ButtonText;
+  }
+  .reset-password-toggle[data-password-visible]::before {
+    border-color: Highlight;
+  }
+  .reset-password-toggle::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+@media (max-width: 520px) {
+  .portal-page {
+    padding: 14px;
+  }
+  .portal-card {
+    padding: 26px 22px;
+  }
+}
+
+.portal-page.academy-theme {
+  padding: clamp(14px, 4vw, 40px);
+}
+.portal-shell {
+  width: min(100%, 940px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 0.97fr);
+  gap: 12px;
+  border: 1px solid #9db5a1;
+  border-radius: 30px;
+  overflow: hidden;
+  background: linear-gradient(120deg, #c7d7c5, #a9bfae);
+  box-shadow: 0 18px 48px #314d3b22;
+}
+.portal-shell .portal-card {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  padding: clamp(24px, 4.4vw, 54px);
+  background: #fffaf1;
+  box-shadow: none;
+}
+.portal-shell .auth-form input {
+  background: #f9f5ec;
+  border-color: #becfc0;
+}
+@media (max-width: 720px) {
+  .portal-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border-radius: 23px;
+  }
+  .portal-shell .academy-panel-art {
+    min-height: 128px;
+    max-height: 160px;
+    width: min(84%, 350px);
+    margin-left: auto;
+    padding: 8px 24px 8px 40px;
+  }
+  .portal-shell .academy-panel-art img {
+    max-height: 132px;
+    object-fit: contain;
+  }
+}
