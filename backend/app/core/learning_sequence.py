@@ -60,8 +60,9 @@ def sequence_status(course_id: uuid.UUID, user_id: uuid.UUID, db: Session):
     accessible = set()
     sequence_open = True
     for lesson_id, completed, quiz_passed, assignment_passed in rows:
-        if sequence_open or completed:
-            accessible.add(lesson_id)
+        if not sequence_open:
+            break
+        accessible.add(lesson_id)
         sequence_open = sequence_open and completed and quiz_passed and assignment_passed
     return accessible, bool(sequence_open)
 
