@@ -3184,6 +3184,17 @@ body[dir="rtl"] {
   color: var(--accent-ink);
   font-size: 11px;
 }
+.course-card .course-card-finishers {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.course-card-finishers .ui-icon {
+  flex: none;
+}
 .course-card h3 {
   margin: 0 0 8px;
   font: 800 clamp(19px, 2vw, 24px) / 1.25 var(--display);
@@ -3317,6 +3328,43 @@ body[dir="rtl"] {
 #courseCreateForm,
 #ownedCoursesTitle,
 .owned-course-card .lesson-create-form {
+  scroll-margin-top: 100px;
+}
+.studio-completion-summary {
+  margin-bottom: 20px;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--white);
+}
+.studio-completion-summary h3 {
+  margin: 0 0 10px;
+  font: 800 1.15rem var(--display);
+}
+.studio-completion-summary table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.studio-completion-summary th,
+.studio-completion-summary td {
+  padding: 10px 0;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.studio-completion-summary tr > :last-child {
+  padding-inline-start: 12px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.studio-completion-summary tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.studio-completion-summary a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.owned-course-card {
   scroll-margin-top: 100px;
 }
 .owned-course-meta {

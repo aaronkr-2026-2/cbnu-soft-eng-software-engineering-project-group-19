@@ -2657,6 +2657,41 @@ async function checkReturnedPayment() {
     alert(t("paymentError"));
   }
 }
+const courseFinisherCopy = {
+  uz: {
+    heading: "Kurslar bo‘yicha natija",
+    course: "Kurs",
+    count: "Barcha darslarni tugatganlar",
+    label: (value) => `${value} nafar o‘quvchi barcha darslarni tugatgan`,
+  },
+  en: {
+    heading: "Course completion",
+    course: "Course",
+    count: "Finished all lessons",
+    label: (value, plural) =>
+      `${value} ${plural === "one" ? "learner has" : "learners have"} finished all lessons`,
+  },
+  ru: {
+    heading: "Завершение курсов",
+    course: "Курс",
+    count: "Завершили все уроки",
+    label: (value) => `Завершили все уроки · ${value}`,
+  },
+  ko: {
+    heading: "강좌별 수료 현황",
+    course: "강좌",
+    count: "모든 수업을 완료한 학습자",
+    label: (value) => `${value}명이 모든 수업 완료`,
+  },
+};
+
+function formatCourseFinishers(count) {
+  return courseFinisherCopy[language].label(
+    new Intl.NumberFormat(language).format(count),
+    new Intl.PluralRules(language).select(count),
+  );
+}
+
 function renderCatalogCard(course, index, showEnrollment) {
   const id = escapeHtml(course.id);
   const cover = course.banner_url
@@ -2680,6 +2715,7 @@ function renderCatalogCard(course, index, showEnrollment) {
       <h3>${escapeHtml(course.title)}</h3>
       ${course.description ? `<p>${escapeHtml(course.description)}</p>` : ""}
       ${courseTranslationNotice(course)}
+      ${Number.isInteger(course.completed_learners) ? `<p class="course-card-finishers"><span class="ui-icon icon-check" aria-hidden="true"></span>${escapeHtml(formatCourseFinishers(course.completed_learners))}</p>` : ""}
       <div class="course-card-footer">
         <div class="course-price">${escapeHtml(coursePrice(course.price_uzs))}</div>
         <div class="catalog-card-actions">
@@ -3200,6 +3236,22 @@ function formatAuthorLessonCount(count) {
   return `${new Intl.NumberFormat(language).format(count)} ${unit}`;
 }
 
+function renderCourseCompletionSummary(cards) {
+  const copy = courseFinisherCopy[language];
+  const format = new Intl.NumberFormat(language);
+  const rows = cards.map(
+    ({ course, analytics }) =>
+      `<tr><th scope="row"><a href="#owned-course-${course.id}">${escapeHtml(course.title)}</a></th><td>${format.format(analytics.completed_learners)}</td></tr>`,
+  );
+  return `<section class="studio-completion-summary" aria-labelledby="studio-completion-heading">
+    <h3 id="studio-completion-heading">${escapeHtml(copy.heading)}</h3>
+    <table>
+      <thead><tr><th scope="col">${escapeHtml(copy.course)}</th><th scope="col">${escapeHtml(copy.count)}</th></tr></thead>
+      <tbody>${rows.join("")}</tbody>
+    </table>
+  </section>`;
+}
+
 async function loadInstructorCourses() {
   const container = $("#ownedCourses");
   container.innerHTML = `<div class="panel-empty">${escapeHtml(t("instructorTitle"))}…</div>`;
@@ -3238,14 +3290,14 @@ async function loadInstructorCourses() {
         return { course, lessonData, analytics, finalExam, modules };
       }),
     );
-    container.innerHTML = cards
+    const courseCards = cards
       .map(
         ({
           course,
           lessonData,
           analytics,
           modules,
-        }) => `<article class="owned-course-card" data-owned-course="${course.id}">
+        }) => `<article class="owned-course-card" id="owned-course-${course.id}" data-owned-course="${course.id}">
       <div class="owned-course-head">
         <div class="owned-course-overview">
           ${course.banner_url ? `<img class="owned-course-banner" src="${escapeHtml(course.banner_url)}" alt="">` : ""}
@@ -3324,6 +3376,7 @@ async function loadInstructorCourses() {
     </article>`,
       )
       .join("");
+    container.innerHTML = renderCourseCompletionSummary(cards) + courseCards;
     addResourceControls(container, cards);
     cards.forEach(({ course, lessonData, finalExam }) => {
       const card = container.querySelector(`[data-owned-course="${course.id}"]`);
