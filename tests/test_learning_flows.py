@@ -1523,6 +1523,8 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
     assert client.post(f"{course}/enroll", headers=learner).status_code == 201
 
     def grade(_instructions, _criteria, answer, _max_score, language):
+        if answer == "retry":
+            raise AIProviderError("Test grading provider unavailable")
         assert language == "uz"
         return (10 if answer == "four" else 0, "To‘g‘ri javob: to‘rt.", answer == "four")
 
@@ -1578,6 +1580,11 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
     assert client.get(assignment, headers=learner).json()["grading_criteria"] is None
     assert quiz_status() == "assignment_pending"
     assert client.get(quiz, headers=learner).status_code == 409
+    retry = client.post(submission_url, headers=learner, json={"answer": "retry"})
+    assert retry.status_code == 200 and retry.json()["status"] == "ai_unavailable"
+    saved = client.get(assignment, headers=learner).json()["my_submission"]
+    assert saved["answer"] == "retry" and saved["score"] is None and saved["passed"] is None
+    assert saved["status"] == "ai_unavailable"
     wrong = client.post(submission_url, headers=learner, json={"answer": "five"})
     assert wrong.status_code == 200 and wrong.json()["score"] == 0
     assert quiz_status() == "ready"

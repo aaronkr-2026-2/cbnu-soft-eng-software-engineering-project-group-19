@@ -200,7 +200,7 @@ export async function loadCourse(
 
 export type AssignmentSubmission = {
   answer: string;
-  status: "submitted" | "graded";
+  status: "submitted" | "graded" | "ai_unavailable";
   score: number | null;
   feedback: string | null;
   passed: boolean | null;

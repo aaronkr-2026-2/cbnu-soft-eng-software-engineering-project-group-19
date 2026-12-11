@@ -70,7 +70,7 @@ export function LessonAssignment({
         <Text accessibilityLiveRegion="polite" style={styles.body}>
           {submission.status === "graded"
             ? `${t("assignmentResult")} · ${submission.score}/${assignment.max_score}${submission.feedback ? `\n${submission.feedback}` : ""}`
-            : t("assignmentPending")}
+            : t(assignment.ai_grading ? "assignmentNoAiGrade" : "assignmentPending")}
         </Text>
       )}
       {done && !passed && (

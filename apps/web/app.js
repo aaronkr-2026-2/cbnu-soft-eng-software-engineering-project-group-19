@@ -2122,6 +2122,8 @@ const writtenExerciseCopy = {
     example:
       "Masalan, ikki sabab keltirilsin va har biri misol bilan tushuntirilsin. Namunaviy javobni shu yerga yozing.",
     requiredCriteria: "AI tekshirishi uchun baholash mezonini kiriting.",
+    noAiGrade: "AI bahosi hali chiqmadi. Javobingiz saqlandi, uni qayta yuborishingiz mumkin.",
+    answerPlaceholder: "Javobingizni shu yerga yozing…",
     submit: "AI tekshiruviga yuborish",
     revise: "Javobni tuzatib, qayta yuboring.",
   },
@@ -2134,6 +2136,8 @@ const writtenExerciseCopy = {
     example:
       "For example, give two reasons and explain each with an example. Enter a sample answer here.",
     requiredCriteria: "Enter grading criteria so AI can check the answers.",
+    noAiGrade: "No AI grade was returned. Your answer was saved and you can submit it again.",
+    answerPlaceholder: "Write your answer here…",
     submit: "Submit for AI grading",
     revise: "Revise your answer and submit it again.",
   },
@@ -2146,6 +2150,8 @@ const writtenExerciseCopy = {
     example:
       "Например, укажите две причины и объясните каждую на примере. Введите образец ответа здесь.",
     requiredCriteria: "Введите критерии, по которым ИИ будет проверять ответы.",
+    noAiGrade: "Оценка ИИ не получена. Ответ сохранён, его можно отправить повторно.",
+    answerPlaceholder: "Напишите свой ответ…",
     submit: "Отправить на проверку ИИ",
     revise: "Исправьте ответ и отправьте его снова.",
   },
@@ -2158,6 +2164,8 @@ const writtenExerciseCopy = {
     example:
       "예를 들어 두 가지 이유를 제시하고 각각 예시로 설명하도록 하세요. 여기에 모범 답안을 작성하세요.",
     requiredCriteria: "AI가 답안을 채점할 수 있도록 기준을 입력하세요.",
+    noAiGrade: "AI 평가 결과가 나오지 않았어요. 답변은 저장되었으며 다시 제출할 수 있어요.",
+    answerPlaceholder: "여기에 답변을 작성하세요…",
     submit: "AI 채점 요청",
     revise: "답안을 수정하고 다시 제출하세요.",
   },
@@ -4197,6 +4205,13 @@ function renderEnrollmentList(enrollments) {
       <a class="button button-dark" href="#courses">${escapeHtml(t("navCourses"))} <span class="ui-icon icon-arrow" aria-hidden="true"></span></a>
     </div>`;
 }
+const ASSIGNMENT_ANSWER_LIMIT = 20000;
+
+function assignmentAnswerCount(length) {
+  const formatter = new Intl.NumberFormat(language);
+  return `${formatter.format(length)} / ${formatter.format(ASSIGNMENT_ANSWER_LIMIT)}`;
+}
+
 function renderLearnerAssignment(lesson, assignment, done) {
   const submission = assignment.my_submission;
   const exercise = writtenExerciseCopy[language];
@@ -4207,7 +4222,7 @@ function renderLearnerAssignment(lesson, assignment, done) {
     submission?.status === "graded"
       ? `<p class="assignment-result assignment-graded">${escapeHtml(t("assignmentGradedStatus"))} · ${submission.score}/${assignment.max_score}</p>${feedback}`
       : submission
-        ? `<p class="assignment-result">${escapeHtml(t("assignmentPendingStatus"))}</p>`
+        ? `<p class="assignment-result">${escapeHtml(assignment.ai_grading ? exercise.noAiGrade : t("assignmentPendingStatus"))}</p>`
         : "";
   const copy = learningSequenceCopy[language];
   const passed = submission?.passed === true;
@@ -4219,11 +4234,28 @@ function renderLearnerAssignment(lesson, assignment, done) {
   const grading = assignment.ai_grading
     ? `<p class="assignment-grading-method">${escapeHtml(exercise.ai)}</p>`
     : "";
+  const answer = submission?.answer || "";
+  const submitLabel = submission
+    ? t("assignmentResubmitButton")
+    : assignment.ai_grading
+      ? exercise.submit
+      : t("assignmentSubmitButton");
+  const answerId = `assignment-answer-${escapeHtml(lesson.id)}`;
   const form = passed
     ? ""
     : !done
       ? `<p>${escapeHtml(copy[1])}</p>`
-      : `<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentAnswerLabel"))}</span><textarea name="answer" rows="4" maxlength="20000" required>${escapeHtml(submission?.answer || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(submission ? t("assignmentResubmitButton") : assignment.ai_grading ? exercise.submit : t("assignmentSubmitButton"))}</button><p class="assignment-form-message" role="status"></p></form>`;
+      : `<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}">
+          <div class="assignment-answer-editor">
+            <label for="${answerId}">${escapeHtml(t("assignmentAnswerLabel"))}</label>
+            <textarea id="${answerId}" name="answer" rows="6" maxlength="${ASSIGNMENT_ANSWER_LIMIT}" placeholder="${escapeHtml(exercise.answerPlaceholder)}" required>${escapeHtml(answer)}</textarea>
+            <span class="assignment-answer-count" data-answer-count>${escapeHtml(assignmentAnswerCount(answer.length))}</span>
+          </div>
+          <div class="assignment-submit-actions">
+            <p class="assignment-form-message" role="status"></p>
+            <button class="button button-dark" type="submit" ${answer.trim() ? "" : "disabled"}>${escapeHtml(submitLabel)}</button>
+          </div>
+        </form>`;
   return `<section class="learner-assignment"><h4>${escapeHtml(assignment.title)}</h4><p class="assignment-text">${escapeHtml(assignment.instructions)}</p>${grading}${passing}${verdict}${status}${form}</section>`;
 }
 
@@ -4501,23 +4533,36 @@ function bindLearnerCourseActions(
   );
 }
 function bindLearnerAssignment(form, courseId) {
+  const message = form.querySelector(".assignment-form-message");
+  const submit = form.querySelector("button[type=submit]");
+  const count = form.querySelector("[data-answer-count]");
+  const { answer } = form.elements;
+  const updateEditor = () => {
+    count.textContent = assignmentAnswerCount(answer.value.length);
+    submit.disabled = form.getAttribute("aria-busy") === "true" || !answer.value.trim();
+  };
+  answer.addEventListener("input", updateEditor);
+  updateEditor();
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const message = form.querySelector(".assignment-form-message");
-    const submit = form.querySelector("button[type=submit]");
     if (submit.disabled) return;
-    submit.disabled = true;
+    form.setAttribute("aria-busy", "true");
+    updateEditor();
+    message.classList.remove("is-error");
     message.textContent = learningSequenceCopy[language][5];
     try {
       await api(
         `/courses/${form.dataset.courseId}/lessons/${form.dataset.lessonId}/assignment/submissions?language=${encodeURIComponent(language)}`,
-        { method: "POST", body: JSON.stringify({ answer: form.elements.answer.value }) },
+        { method: "POST", body: JSON.stringify({ answer: answer.value }) },
       );
       if (form.isConnected) await openLearnerCourse(courseId, { lessonId: form.dataset.lessonId });
     } catch (error) {
+      message.classList.add("is-error");
       message.textContent = learningGateMessage(error) || error.message || t("studioError");
     } finally {
-      submit.disabled = false;
+      form.removeAttribute("aria-busy");
+      updateEditor();
     }
   });
 }
