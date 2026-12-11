@@ -94,6 +94,7 @@ class LessonResponse(BaseModel):
     course_id: str
     title: str
     content: str
+    locked: bool = False
     resource_type: str = "text"
     resource_url: str | None = None
     resource_mime_type: str | None = None

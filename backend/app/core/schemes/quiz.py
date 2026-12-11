@@ -98,7 +98,7 @@ class QuizMistakeResponse(BaseModel):
 
 class QuizAttemptFeedbackResponse(QuizAttemptResponse):
     mistakes: list[QuizMistakeResponse]
-    attempt_lock: QuizAttemptLock
+    attempt_lock: QuizAttemptLock | None = None
 
 
 class FinalExamQuestionResponse(BaseModel):
@@ -116,6 +116,7 @@ class FinalExamResponse(BaseModel):
     questions: list[FinalExamQuestionResponse]
     latest_score: float | None = None
     passed: bool = False
+    retry_at: datetime | None = None
 
 
 class FinalExamQuestionCreate(BaseModel):

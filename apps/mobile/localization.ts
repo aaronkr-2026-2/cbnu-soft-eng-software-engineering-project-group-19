@@ -4,6 +4,62 @@ import type { CourseLanguage } from "./api";
 const languageIndex: Record<CourseLanguage, number> = { uz: 0, en: 1, ru: 2, ko: 3 };
 
 const messages = {
+  assignmentBeforeQuiz: [
+    "Quizni ochish uchun avval dars mashqini yuboring.",
+    "Submit the lesson assignment before opening its quiz.",
+    "Отправьте задание урока, чтобы открыть тест.",
+    "수업 과제를 제출하면 퀴즈를 열 수 있어요.",
+  ],
+
+  requiredExercise: ["Majburiy mashq", "Required exercise", "Обязательное задание", "필수 과제"],
+  exerciseAccepted: ["Mashq qabul qilindi", "Exercise accepted", "Задание принято", "과제 통과"],
+  exerciseNeedsRevision: [
+    "Javobni tuzating va qayta yuboring.",
+    "Revise your answer and submit it again.",
+    "Исправьте и отправьте ответ снова.",
+    "답안을 수정하고 다시 제출하세요.",
+  ],
+  repeatLesson: [
+    "Quizni qayta ishlash uchun darsni takrorlang.",
+    "Review the lesson before trying the quiz again.",
+    "Повторите урок перед новой попыткой.",
+    "퀴즈를 다시 풀기 전에 수업을 복습하세요.",
+  ],
+
+  stageLocked: [
+    "Oldingi darsni tugating va undagi quiz hamda mashqdan o‘ting.",
+    "Finish the previous lesson and pass its quiz and assignment if present.",
+    "Завершите предыдущий урок и сдайте его тест и задание, если они есть.",
+    "이전 수업을 완료하고 퀴즈와 과제가 있으면 통과하세요.",
+  ],
+  completeLessonForAssessment: [
+    "Quiz va mashqni boshlash uchun avval darsni yakunlang.",
+    "Complete the lesson before starting its quiz or assignment.",
+    "Завершите урок, чтобы открыть тест и задание.",
+    "수업을 완료하면 퀴즈와 과제를 시작할 수 있어요.",
+  ],
+  finishAssessments: [
+    "Yakuniy imtihondan oldin quizlar va majburiy mashqlardan o‘ting.",
+    "Pass the quizzes and required assignments before the final exam.",
+    "Сдайте тесты и обязательные задания перед итоговым экзаменом.",
+    "최종 시험 전에 퀴즈와 필수 과제를 통과하세요.",
+  ],
+  assignmentAnswer: ["Mashq javobi", "Assignment answer", "Ответ на задание", "과제 답변"],
+  assignmentSubmit: ["Javobni yuborish", "Submit answer", "Отправить ответ", "답변 제출"],
+  assignmentChecking: [
+    "Javob tekshirilmoqda…",
+    "Checking your answer…",
+    "Проверяем ответ…",
+    "답안을 채점 중입니다…",
+  ],
+  assignmentPending: [
+    "Javob muallif bahosini kutyapti.",
+    "Waiting for the author to grade your answer.",
+    "Ответ ожидает оценки автора.",
+    "작성자의 채점을 기다리고 있어요.",
+  ],
+  assignmentResult: ["Natija", "Result", "Результат", "결과"],
+
   languageCampaignTitle: [
     "Til o‘rganing. Dasturlashni boshlang.",
     "Learn a language. Build with code.",

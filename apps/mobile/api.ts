@@ -26,6 +26,7 @@ export type Lesson = {
   title: string;
   content: string;
   position: number;
+  locked?: boolean;
   resource_type: "text" | "video" | "audio" | "pdf";
   resource_url: string | null;
   external_video_url: string | null;
@@ -55,7 +56,13 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  options: { signal?: AbortSignal; body?: object; token?: string; method?: "POST" | "DELETE" } = {},
+  options: {
+    signal?: AbortSignal;
+    body?: object;
+    token?: string;
+    method?: "POST" | "DELETE";
+    allowNull?: boolean;
+  } = {},
 ): Promise<T> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -79,7 +86,7 @@ async function request<T>(
       const detail = payload?.detail;
       throw new ApiError(response.status, typeof detail === "string" ? detail : "Request failed");
     }
-    if (payload === null) throw new ApiError(502, "Invalid server response");
+    if (payload === null && !options.allowNull) throw new ApiError(502, "Invalid server response");
     return payload;
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -190,6 +197,47 @@ export async function loadCourse(
   return { lessons, progress };
 }
 
+export type AssignmentSubmission = {
+  answer: string;
+  status: "submitted" | "graded";
+  score: number | null;
+  feedback: string | null;
+  passed: boolean | null;
+};
+export type Assignment = {
+  title: string;
+  instructions: string;
+  max_score: number;
+  required: boolean;
+  my_submission: AssignmentSubmission | null;
+};
+
+export function loadAssignment(
+  token: string,
+  course: string,
+  lesson: string,
+  language: CourseLanguage,
+  signal: AbortSignal,
+) {
+  return request<Assignment | null>(
+    `/courses/${course}/lessons/${lesson}/assignment?language=${language}`,
+    { token, signal, allowNull: true },
+  );
+}
+
+export function submitAssignment(
+  token: string,
+  course: string,
+  lesson: string,
+  language: CourseLanguage,
+  answer: string,
+) {
+  return request<AssignmentSubmission>(
+    `/courses/${course}/lessons/${lesson}/assignment/submissions?language=${language}`,
+    { method: "POST", token, body: { answer } },
+  );
+}
+
 export function completeLesson(token: string, courseId: string, lessonId: string) {
   return request<{ lesson_id: string }>(
     `/courses/${courseId}/progress/lessons/${lessonId}/complete`,
@@ -275,7 +323,7 @@ export type QuizMistake = {
 };
 export type QuizSubmission = QuizAttempt & {
   mistakes?: QuizMistake[];
-  attempt_lock?: QuizAttemptLock;
+  attempt_lock?: QuizAttemptLock | null;
 };
 export type Certificate = {
   certificate_code: string;
@@ -284,7 +332,13 @@ export type Certificate = {
   score_percent: number;
   issued_at: string;
 };
-type Exam = { title: string; passing_score: number; passed: boolean; latest_score: number | null };
+type Exam = {
+  title: string;
+  passing_score: number;
+  passed: boolean;
+  latest_score: number | null;
+  retry_at?: string | null;
+};
 
 export function getQuiz(
   token: string,
@@ -321,7 +375,12 @@ export function submitQuiz(token: string, course: string, lesson: string, answer
 
 function optionalResponse<T>(promise: Promise<T>, missingStatus: number) {
   return promise.catch((error: unknown) => {
-    if (error instanceof ApiError && error.status === missingStatus) return null;
+    if (
+      error instanceof ApiError &&
+      error.status === missingStatus &&
+      error.message !== "Pass the required quizzes and assignments before the final exam"
+    )
+      return null;
     throw error;
   });
 }

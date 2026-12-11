@@ -4,17 +4,18 @@ import { translate } from "./localization";
 
 const playerOrigin = new URL(WEB_APP).origin;
 
-export type PlaybackStart = { item: number; seconds: number };
+export type PlaybackStart = { item: number; seconds: number; watched?: number; complete?: boolean };
 export type VideoSource = { uri: string; youtube: boolean; playlist?: string };
 
 const RESUME_OVERLAP_SECONDS = 2;
 
 export function playbackStart(progress: VideoProgress): PlaybackStart {
-  if (progress.can_complete) return { item: 0, seconds: 0 };
+  if (progress.can_complete) return { item: 0, seconds: 0, complete: true };
   const item = progress.resume_item_index ?? 0;
   const seconds = progress.resume_position_seconds ?? progress.furthest_position_seconds;
   return {
     item: Number.isInteger(item) && item >= 0 && item < progress.item_count ? item : 0,
+    watched: Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
     seconds: Number.isFinite(seconds)
       ? Math.max(0, Math.floor(seconds - RESUME_OVERLAP_SECONDS))
       : 0,
@@ -86,7 +87,7 @@ export function playerDocument(
   const title = escapeAttribute(translate(language, "youtubeVideo"));
   const media = source.youtube
     ? `<iframe id="video" src="${attributes}" title="${title}" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
-    : `<video id="video" src="${attributes}" controls playsinline preload="metadata"></video>`;
+    : `<video id="video" src="${attributes}" controls controlslist="nodownload noplaybackrate" disablepictureinpicture playsinline preload="metadata"></video>`;
 
   return `<!doctype html><html lang="${language}"><head>
 <meta charset="utf-8">
@@ -124,9 +125,10 @@ function sample(position, duration, index, count, rate, ended = false, force = f
 
 if (${source.youtube}) {
   let player, item, timer;
+  let allowedIndex = start.complete ? Infinity : start.item;
+  const watched = new Map([[start.item, start.watched || start.seconds]]);
   function poll(force, ended) {
     const playing = player.getPlayerState() === 1;
-    if (!playing && !force) return;
     const playlistSize = player.getPlaylist?.()?.length || 0;
     const index = playlist ? player.getPlaylistIndex() : 0;
     if (playlist && (!playlistSize || index < 0 || index >= playlistSize)) return;
@@ -134,14 +136,34 @@ if (${source.youtube}) {
     const duration = player.getDuration();
     const position = player.getCurrentTime();
     const rate = player.getPlaybackRate();
-    // Playlist advancement may change the current item before the end callback.
-    if (ended && item && item.index !== index) {
-      if (item.position >= item.duration - 2)
-        sample(item.duration, item.duration, item.index, item.count, item.rate, true, true);
+    const previousItemEnded = item && item.index !== index && item.position >= item.duration - 0.5;
+    if (previousItemEnded) {
+      sample(item.duration, item.duration, item.index, count, item.rate, true, true);
+      watched.set(item.index, item.duration);
+    }
+    if (index > allowedIndex) {
+      if (previousItemEnded && index === item.index + 1) {
+        allowedIndex = index;
+      } else {
+        player.playVideoAt(allowedIndex);
+        return;
+      }
+    }
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const now = performance.now();
+    const previous = item?.index === index ? item : null;
+    const elapsed = previous?.playing ? Math.min(2, (now - previous.time) / 1000) : 0;
+    const frontier = start.complete ? duration : (watched.get(index) || 0);
+    if (position > Math.max(frontier, (previous?.position || 0) + elapsed * rate) + 0.75) {
+      player.seekTo(frontier, true);
       return;
     }
-    item = { position, duration, index, count, rate };
-    sample(ended ? duration : position, duration, index, count, rate, ended, force);
+    const finished = ended && position >= duration - 0.75;
+    if (playing || finished)
+      watched.set(index, Math.max(frontier, finished ? duration : position));
+    item = { position, duration, index, rate, time: now, playing };
+    if (playing || force)
+      sample(finished ? duration : position, duration, index, count, rate, finished, force);
   }
   window.onYouTubeIframeAPIReady = () => {
     new YT.Player(media, {
@@ -183,12 +205,21 @@ if (${source.youtube}) {
     if (start.seconds > 0 && start.seconds < media.duration) media.currentTime = start.seconds;
     send({ type: "ready" });
   });
-  let played = false;
-  media.addEventListener("play", () => { played = true; report(true); });
+  let furthest = start.watched || start.seconds;
+  media.addEventListener("ratechange", () => {
+    if (media.playbackRate !== 1) media.playbackRate = 1;
+  });
+  media.addEventListener("seeking", () => {
+    if (!start.complete && media.currentTime > furthest + 0.1) media.currentTime = furthest;
+  });
+  media.addEventListener("play", () => { if (!media.seeking) report(true); });
   media.addEventListener("playing", () => send({ type: "ready" }));
-  media.addEventListener("pause", () => { if (!media.ended) report(true); });
-  media.addEventListener("seeked", () => { if (played) report(true); });
-  media.addEventListener("timeupdate", () => { if (!media.paused && !media.seeking) report(false); });
+  media.addEventListener("pause", () => { if (!media.ended && !media.seeking) report(true); });
+  media.addEventListener("timeupdate", () => {
+    if (media.paused || media.seeking) return;
+    furthest = Math.max(furthest, media.currentTime);
+    report(false);
+  });
   media.addEventListener("ended", () => report(true, true));
   media.addEventListener("error", () => send({ type: "error" }));
 }

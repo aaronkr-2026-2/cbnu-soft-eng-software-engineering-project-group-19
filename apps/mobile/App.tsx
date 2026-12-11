@@ -43,6 +43,7 @@ import { CertificatesScreen, CourseCompletion, QuizScreen } from "./Assessments"
 import { ChangePassword } from "./ChangePassword";
 import { LessonVideo } from "./LessonVideo";
 import { LessonNote } from "./LessonNote";
+import { LessonAssignment } from "./LessonAssignment";
 import { LessonCaptureGuard } from "./LessonCaptureGuard";
 import { LanguageCampaign } from "./LanguageCampaign";
 import { LocaleContext, useTranslate } from "./localization";
@@ -575,7 +576,7 @@ function CourseScreen({
   );
   const { value, loading, error, refresh } = useResource(load);
   const [openedLessonId, setOpenedLessonId] = useState(selection.lessonId);
-  const lesson = value?.lessons.find(({ id }) => id === openedLessonId);
+  const lesson = value?.lessons.find(({ id, locked }) => id === openedLessonId && !locked);
   const initialResume = useRef(selection.lessonId);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizSubmitting, setQuizSubmitting] = useState(false);
@@ -666,6 +667,7 @@ function CourseScreen({
     try {
       await completeLesson(token, id, lesson.id);
       setUpdatedProgress(await loadProgress(token, id));
+      refresh();
     } catch (failure) {
       setActionError(failure);
     } finally {
@@ -682,7 +684,12 @@ function CourseScreen({
         lesson={lesson.id}
         language={language}
         onExpired={onExpired}
-        back={() => setQuizOpen(false)}
+        back={() => {
+          setQuizOpen(false);
+          setUpdatedProgress(undefined);
+          setVideo(undefined);
+          refresh();
+        }}
         onSubmitting={setQuizSubmitting}
       />
     );
@@ -771,10 +778,19 @@ function CourseScreen({
                 ))}
               </View>
             )}
+            <LessonAssignment
+              token={token}
+              course={id}
+              lesson={lesson.id}
+              language={language}
+              done={done}
+              onSubmitted={refresh}
+            />
+            {!done && <Text style={styles.muted}>{t("completeLessonForAssessment")}</Text>}
             <Button
               title={t("takeQuiz")}
               onPress={() => setQuizOpen(true)}
-              disabled={working}
+              disabled={working || !done}
               secondary
             />
             {actionError !== undefined && <ErrorNotice error={actionError} />}
@@ -839,6 +855,8 @@ function CourseScreen({
           <Pressable
             key={item.id}
             accessibilityRole="button"
+            accessibilityState={{ disabled: item.locked }}
+            disabled={item.locked}
             accessibilityLabel={
               completed ? t("completedLessonLabel", { title: item.title }) : item.title
             }
@@ -851,9 +869,12 @@ function CourseScreen({
             }}
           >
             <Text style={styles.step}>{completed ? "✓" : item.position}</Text>
-            <Text style={[styles.listTitle, styles.fill]}>{item.title}</Text>
+            <View style={styles.fill}>
+              <Text style={styles.listTitle}>{item.title}</Text>
+              {item.locked && <Text style={styles.muted}>{t("stageLocked")}</Text>}
+            </View>
             <Text style={styles.category} accessibilityElementsHidden>
-              →
+              {item.locked ? "–" : "→"}
             </Text>
           </Pressable>
         );

@@ -12,6 +12,7 @@ from app.core.schemes.progress import (
     VideoWatchReport,
     VideoWatchResponse,
 )
+from app.core.learning_sequence import require_lesson_access
 from app.database import get_db
 from app.models import Course, Enrollment, Lesson, LessonProgress, User, VideoWatchProgress
 
@@ -151,6 +152,7 @@ def complete_lesson(
             detail="Lesson not found in this course",
         )
 
+    require_lesson_access(lesson, current_user.id, db)
     if lesson.resource_type == "video" and (lesson.resource_key or lesson.external_video_url):
         watch = (
             db.query(VideoWatchProgress)
@@ -192,6 +194,7 @@ def report_video_watch(
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id, Lesson.course_id == course_id).first()
     if lesson is None:
         raise HTTPException(status_code=404, detail="Lesson not found in this course")
+    require_lesson_access(lesson, current_user.id, db)
     if lesson.resource_type != "video" or not (lesson.resource_key or lesson.external_video_url):
         raise HTTPException(status_code=409, detail="This lesson has no video")
     if report.position_seconds > report.duration_seconds + 2:
@@ -304,6 +307,7 @@ def get_video_watch_progress(
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id, Lesson.course_id == course_id).first()
     if lesson is None:
         raise HTTPException(status_code=404, detail="Lesson not found in this course")
+    require_lesson_access(lesson, current_user.id, db)
     if lesson.resource_type != "video" or not (lesson.resource_key or lesson.external_video_url):
         raise HTTPException(status_code=409, detail="This lesson has no video")
     watch = (
