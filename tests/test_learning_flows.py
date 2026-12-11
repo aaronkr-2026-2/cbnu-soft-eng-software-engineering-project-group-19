@@ -662,6 +662,12 @@ def test_lesson_assignment_submission_and_author_grading(client):
     assert assignment.status_code == 200, assignment.text
     assert assignment.json()["my_submission"] is None
 
+    assert (
+        client.post(
+            f"/courses/{course_id}/progress/lessons/{lesson_id}/complete", headers=learner_headers
+        ).status_code
+        == 200
+    )
     submission = client.post(
         f"/courses/{course_id}/lessons/{lesson_id}/assignment/submissions",
         headers=learner_headers,
@@ -771,6 +777,12 @@ def test_quiz_locks_after_attempt_and_still_reviews_mistakes(client, monkeypatch
     assert client.post(f"{course}/publish", headers=author).status_code == 200
     assert client.get(quiz, headers=learner).status_code == 403
     assert client.post(f"{course}/enroll", headers=learner).status_code == 201
+    assert client.get(quiz, headers=learner).status_code == 409
+    lesson_id = lesson.json()["id"]
+    assert (
+        client.post(f"{course}/progress/lessons/{lesson_id}/complete", headers=learner).status_code
+        == 200
+    )
     visible_questions = client.get(quiz, headers=learner).json()["questions"]
     assert all(
         "correct_index" not in question and "explanation" not in question
@@ -797,8 +809,7 @@ def test_quiz_locks_after_attempt_and_still_reviews_mistakes(client, monkeypatch
     assert attempt.status_code == 201, attempt.text
     assert attempt.json()["score_percent"] == 66.67
     assert attempt.json()["passed"] is False
-    retry_at = datetime.fromisoformat(attempt.json()["attempt_lock"]["retry_at"])
-    assert retry_at == now + timedelta(hours=24)
+    assert attempt.json()["attempt_lock"] is None
     assert attempt.json()["mistakes"] == [
         {
             "question_id": first,
@@ -807,12 +818,16 @@ def test_quiz_locks_after_attempt_and_still_reviews_mistakes(client, monkeypatch
             "explanation": "Count two more after two to reach four.",
         }
     ]
-    locked = client.get(quiz, headers=learner).json()
-    assert locked["attempt_lock"] == attempt.json()["attempt_lock"]
-    assert locked["questions"] == []
-    rejected = send(1, 0)
-    assert rejected.status_code == 429
-    assert rejected.headers["Retry-After"] == "86400"
+    assert client.get(quiz, headers=learner).status_code == 409
+    assert send(1, 0).status_code == 409
+
+    def repeat_lesson():
+        assert (
+            client.post(
+                f"{course}/progress/lessons/{lesson_id}/complete", headers=learner
+            ).status_code
+            == 200
+        )
 
     questions[0]["explanation"] = "Two pairs make four."
     updated = client.put(quiz, headers=author, json=payload)
@@ -822,17 +837,15 @@ def test_quiz_locks_after_attempt_and_still_reviews_mistakes(client, monkeypatch
     assert management.json()["questions"][0]["explanation"] == "Two pairs make four."
     questions[0]["correct_index"] = 0
     assert client.put(quiz, headers=author, json=payload).status_code == 409
-    now = retry_at - timedelta(seconds=1)
-    assert send(1, 0).status_code == 429
-    now = retry_at
+    repeat_lesson()
     assert client.get(quiz, headers=learner).json()["attempt_lock"] is None
     wrong_without_explanation = send(1, 1)
     assert wrong_without_explanation.status_code == 201
     assert wrong_without_explanation.json()["mistakes"][0]["explanation"] is None
-    assert send(1, 0).status_code == 429
-    now += timedelta(hours=24)
+    assert send(1, 0).status_code == 409
+    repeat_lesson()
     assert send(0, 0).json()["mistakes"][0]["explanation"] == "Two pairs make four."
-    now += timedelta(hours=24)
+    repeat_lesson()
     passed = send(1, 0)
     assert passed.status_code == 201, passed.text
     assert passed.json()["attempt_lock"] == {"reason": "passed", "retry_at": None}
@@ -897,12 +910,14 @@ def test_course_analytics_counts_completions_and_first_incomplete_lesson(client)
     complete(finished, last)
     for name in ["paused", "continuing"]:
         complete(enroll(name), first)
-    quiz_only = enroll("quiz")
+    quiz_learner = enroll("quiz")
+    complete(quiz_learner, first)
+    complete(quiz_learner, last)
     question_id = quiz.json()["questions"][0]["id"]
     assert (
         client.post(
             f"{quiz_url}/attempts",
-            headers=quiz_only,
+            headers=quiz_learner,
             json={"answers": [{"question_id": question_id, "selected_index": 1}]},
         ).status_code
         == 201
@@ -922,15 +937,15 @@ def test_course_analytics_counts_completions_and_first_incomplete_lesson(client)
             "lesson_id": first,
             "title": "First lesson",
             "position": 1,
-            "completed_learners": 3,
-            "next_lesson_learners": 1,
+            "completed_learners": 4,
+            "next_lesson_learners": 0,
         },
         {
             "lesson_id": last,
             "title": "Second lesson",
             "position": 2,
             "completed_learners": 1,
-            "next_lesson_learners": 2,
+            "next_lesson_learners": 3,
         },
     ]
 
@@ -1048,6 +1063,21 @@ def test_final_exam_requires_completed_lessons_and_certificate_is_single(client,
     assert incorrect_attempt.json()["correct_count"] == 0
     assert incorrect_attempt.json()["score_percent"] == 0
     assert incorrect_attempt.json()["passed"] is False
+
+    cooldown = client.get(f"/courses/{course_id}/final-exam", headers=learner_headers)
+    assert cooldown.status_code == 200 and cooldown.json()["retry_at"]
+    assert cooldown.json()["questions"] == []
+    blocked_retry = client.post(
+        f"/courses/{course_id}/final-exam/attempts",
+        headers=learner_headers,
+        json={
+            "answers": [
+                {"question_id": question_ids[0], "selected_index": 1},
+                {"question_id": question_ids[1], "selected_index": 0},
+            ]
+        },
+    )
+    assert blocked_retry.status_code == 429
 
     certificate_url = f"/courses/{course_id}/certificate"
     first_certificate = client.post(certificate_url, headers=learner_headers)
@@ -1439,3 +1469,118 @@ def test_email_password_reset_accepts_new_password_and_rejects_reused_link(
         json={"token": reset_token, "new_password": "another-password-44"},
     )
     assert reused_link.status_code == 400
+
+
+@pytest.mark.parametrize("video", [False, True])
+def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypatch, video):
+    register(client, "sequence-author@example.com", "author")
+    register(client, "sequence-learner@example.com")
+    author = login(client, "sequence-author@example.com", "author")
+    learner = login(client, "sequence-learner@example.com")
+    course = f"/courses/{create_course(client, author)['id']}"
+    first, second = [
+        client.post(
+            f"{course}/lessons",
+            headers=author,
+            json={
+                "title": f"Lesson {position}",
+                "content": "Course material",
+                "position": position,
+            },
+        ).json()["id"]
+        for position in (1, 2)
+    ]
+    if video:
+        upload = client.put(
+            f"{course}/lessons/{first}/resource",
+            headers={**author, "Content-Type": "video/mp4"},
+            content=b"\x00\x00\x00\x18ftypmp42" + b"test-video-content",
+        )
+        assert upload.status_code == 200
+    assignment = f"{course}/lessons/{first}/assignment"
+    quiz = f"{course}/lessons/{first}/quiz"
+    rules = {
+        "title": "Practice addition",
+        "instructions": "What is two plus two?",
+        "max_score": 10,
+        "required": True,
+        "grading_criteria": "A correct answer is four.",
+    }
+    assert client.put(assignment, headers=author, json=rules).status_code == 200
+    created = client.post(
+        quiz,
+        headers=author,
+        json={
+            "title": "Addition quiz",
+            "questions": [
+                {"prompt": "Three plus one?", "choices": ["Four", "Five"], "correct_index": 0},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    assert client.post(f"{course}/publish", headers=author).status_code == 200
+    assert client.post(f"{course}/enroll", headers=learner).status_code == 201
+
+    def grade(_instructions, _criteria, answer, _max_score, language):
+        assert language == "uz"
+        return (10 if answer == "four" else 0, "To‘g‘ri javob: to‘rt.", answer == "four")
+
+    monkeypatch.setattr("app.routers.assignments.grade_assignment", grade)
+    submission_url = f"{assignment}/submissions"
+    assert client.get(quiz, headers=learner).status_code == 409
+    assert client.post(submission_url, headers=learner, json={"answer": "four"}).status_code == 409
+    complete_second = f"{course}/progress/lessons/{second}/complete"
+    assert client.post(complete_second, headers=learner).status_code == 409
+    locked = client.get(f"{course}/lessons", headers=learner).json()[1]
+    assert locked["locked"] and not locked["content"]
+    if video:
+        current_time = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+        class PlaybackClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return current_time.astimezone(tz) if tz else current_time.replace(tzinfo=None)
+
+        monkeypatch.setattr(progress_router, "datetime", PlaybackClock)
+        watch_url = f"{course}/progress/lessons/{first}/video-watch"
+
+        def watch(position, ended=False):
+            return client.post(
+                watch_url,
+                headers=learner,
+                json={"position_seconds": position, "duration_seconds": 40, "ended": ended},
+            ).json()
+
+        assert not watch(0)["can_complete"]
+        assert not watch(40, True)["can_complete"]
+        assert (
+            client.post(f"{course}/progress/lessons/{first}/complete", headers=learner).status_code
+            == 409
+        )
+        watch(0)
+        current_time += timedelta(seconds=40)
+        assert watch(40, True)["can_complete"]
+    assert (
+        client.post(f"{course}/progress/lessons/{first}/complete", headers=learner).status_code
+        == 200
+    )
+    assert (
+        client.get(assignment, headers=author).json()["grading_criteria"]
+        == rules["grading_criteria"]
+    )
+    assert client.get(assignment, headers=learner).json()["grading_criteria"] is None
+    assert client.get(quiz, headers=learner).status_code == 409
+    wrong = client.post(submission_url, headers=learner, json={"answer": "five"})
+    assert wrong.status_code == 200 and wrong.json()["score"] == 0
+    question_id = created.json()["questions"][0]["id"]
+    attempt = client.post(
+        f"{quiz}/attempts",
+        headers=learner,
+        json={"answers": [{"question_id": question_id, "selected_index": 0}]},
+    )
+    assert attempt.status_code == 201 and attempt.json()["passed"]
+    assert client.post(complete_second, headers=learner).status_code == 409
+    passed = client.post(submission_url, headers=learner, json={"answer": "four"}).json()
+    assert passed["score"] == 10 and "to‘rt" in passed["feedback"]
+    assert not client.get(f"{course}/lessons", headers=learner).json()[1]["locked"]
+    assert client.post(complete_second, headers=learner).status_code == 200

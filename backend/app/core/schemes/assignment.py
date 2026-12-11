@@ -8,6 +8,9 @@ class LessonAssignmentUpsert(BaseModel):
     instructions: str = Field(min_length=1, max_length=10000)
     max_score: int = Field(default=100, ge=1, le=1000)
 
+    required: bool = True
+    grading_criteria: str | None = Field(default=None, max_length=10000)
+
     @field_validator("title", "instructions")
     @classmethod
     def strip_required_text(cls, value: str) -> str:
@@ -32,6 +35,7 @@ class AssignmentSubmissionCreate(BaseModel):
 class AssignmentGrade(BaseModel):
     score: int = Field(ge=0, le=1000)
     feedback: str | None = Field(default=None, max_length=5000)
+    passed: bool | None = None
 
 
 class AssignmentSubmissionResponse(BaseModel):
@@ -43,6 +47,7 @@ class AssignmentSubmissionResponse(BaseModel):
     feedback: str | None = None
     submitted_at: datetime
     graded_at: datetime | None = None
+    passed: bool | None = None
     learner_name: str | None = None
 
 
@@ -52,4 +57,7 @@ class LessonAssignmentResponse(BaseModel):
     title: str
     instructions: str
     max_score: int
+    required: bool = False
+    grading_criteria: str | None = None
+    ai_grading: bool = False
     my_submission: AssignmentSubmissionResponse | None = None

@@ -39,6 +39,7 @@ from app.core.security import (
     create_lesson_material_token,
     create_lesson_resource_token,
 )
+from app.core.learning_sequence import lesson_order, sequence_status
 from app.database import get_db
 from app.models import (
     Course,
@@ -592,19 +593,30 @@ def list_lessons(
     db: Session = Depends(get_db),
 ) -> list[LessonResponse]:
     course = get_readable_course(course_id, current_user, db)
-    lessons = (
-        db.query(Lesson)
-        .filter(Lesson.course_id == course.id)
-        .order_by(Lesson.position, Lesson.created_at)
-        .all()
-    )
+    lessons = db.query(Lesson).filter(Lesson.course_id == course.id).order_by(*lesson_order()).all()
     deadline = monotonic() + TRANSLATION_LIST_BUDGET_SECONDS
-    return [
-        to_response(
-            lesson, course, get_lesson_translation(lesson, course, language, db, deadline=deadline)
-        )
-        for lesson in lessons
-    ]
+    accessible = (
+        {lesson.id for lesson in lessons}
+        if course.owner_id == current_user.id
+        else sequence_status(course.id, current_user.id, db)[0]
+    )
+    responses = []
+    for lesson in lessons:
+        translation = get_lesson_translation(lesson, course, language, db, deadline=deadline)
+        if lesson.id in accessible:
+            responses.append(to_response(lesson, course, translation))
+        else:
+            responses.append(
+                LessonResponse(
+                    id=str(lesson.id),
+                    course_id=str(course.id),
+                    title=translation.title if translation else lesson.title,
+                    content="",
+                    position=lesson.position,
+                    locked=True,
+                )
+            )
+    return responses
 
 
 @router.get("/{lesson_id}/banner")

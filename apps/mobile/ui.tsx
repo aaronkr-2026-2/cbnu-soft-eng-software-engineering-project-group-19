@@ -21,6 +21,14 @@ function errorKey(error: unknown): MessageKey {
   if (error.status === 0 || error.status >= 500) return "connectionError";
   if (error.message === "Watch the video to the end before completing this lesson")
     return "videoRequired";
+  if (error.message === "Finish the previous lesson and pass its quiz and assignment if present")
+    return "stageLocked";
+  if (error.message === "Complete this lesson before opening its quiz or assignment")
+    return "completeLessonForAssessment";
+  if (error.message === "Pass the required quizzes and assignments before the final exam")
+    return "finishAssessments";
+  if (error.message === "Submit the lesson assignment before opening its quiz")
+    return "assignmentBeforeQuiz";
   if (error.status === 401) return "signInAgain";
   if (error.status === 403) return "accessDenied";
   if (error.status === 404) return "notFound";

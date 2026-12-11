@@ -134,7 +134,6 @@ export function QuizScreen({
           <Text accessibilityRole="header" style={styles.title}>
             {quizData.title}
           </Text>
-          <Text style={styles.muted}>{t("passingScore", { score: quizData.passing_score })}</Text>
           {showQuestions &&
             quizData.questions.map((question, number) => (
               <View key={question.id} style={styles.notice}>
@@ -175,6 +174,7 @@ export function QuizScreen({
               >
                 {attemptText(result, language)}
               </Text>
+              {!result.passed && <Text style={styles.body}>{t("repeatLesson")}</Text>}
               {!!result.mistakes?.length && (
                 <>
                   <Text accessibilityRole="header" style={styles.listTitle}>
@@ -304,11 +304,19 @@ export function CourseCompletion({
           {exam.latest_score !== null && (
             <Text style={styles.body}>{t("latestScore", { score: exam.latest_score })}</Text>
           )}
-          <Text style={styles.muted}>{t("confirmPasskey")}</Text>
-          <Button
-            title={exam.passed ? t("getCertificate") : t("openExam")}
-            onPress={() => onOpen(courseWebLink(course, "completion"))}
-          />
+          {exam.retry_at && !exam.passed ? (
+            <Text style={styles.muted}>
+              {t("quizRetryAt", { date: new Date(exam.retry_at).toLocaleString(language) })}
+            </Text>
+          ) : (
+            <>
+              <Text style={styles.muted}>{t("confirmPasskey")}</Text>
+              <Button
+                title={exam.passed ? t("getCertificate") : t("openExam")}
+                onPress={() => onOpen(courseWebLink(course, "completion"))}
+              />
+            </>
+          )}
         </>
       ) : (
         <Text style={styles.muted}>{t("noExam")}</Text>

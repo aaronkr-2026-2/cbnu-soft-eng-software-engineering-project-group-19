@@ -77,7 +77,12 @@ def test_language_course_can_award_a_localized_certificate(client, source, targe
             return timestamp.astimezone(tz) if tz else timestamp.replace(tzinfo=None)
 
     monkeypatch.setattr(progress, "datetime", PlaybackClock)
-    for unit, lesson in enumerate(lessons):
+    assert [lesson["locked"] for lesson in lessons] == [False, True, True]
+    for unit in range(len(lessons)):
+        lesson = client.get(
+            f"{course_path}/lessons", headers=learner, params={"language": source}
+        ).json()[unit]
+        assert not lesson["locked"]
         assert PHRASES[unit][target][0] in lesson["content"]
         assert PHRASES[unit][source][0] in lesson["content"]
         assert lesson["resource_type"] == "video"
@@ -102,6 +107,12 @@ def test_language_course_can_award_a_localized_certificate(client, source, targe
             json={"position_seconds": 40, "duration_seconds": 40, "ended": True},
         )
         assert played.status_code == 200 and played.json()["can_complete"]
+        assert (
+            client.post(
+                f"{course_path}/progress/lessons/{lesson['id']}/complete", headers=learner
+            ).status_code
+            == 200
+        )
         quiz_url = f"{course_path}/lessons/{lesson['id']}/quiz"
         quiz = client.get(quiz_url, headers=learner, params={"lang": source}).json()
         questions = quiz["questions"]
@@ -116,12 +127,6 @@ def test_language_course_can_award_a_localized_certificate(client, source, targe
         attempt = client.post(f"{quiz_url}/attempts", headers=learner, json={"answers": answers})
         assert attempt.status_code == 201
         assert attempt.json()["passed"]
-        assert (
-            client.post(
-                f"{course_path}/progress/lessons/{lesson['id']}/complete", headers=learner
-            ).status_code
-            == 200
-        )
 
     assert client.post(cert_url, headers=learner).status_code == 409
     exam = client.get(exam_url, headers=learner, params={"lang": source}).json()
@@ -232,6 +237,10 @@ def test_starter_videos_and_course_copy_follow_the_selected_languages(client):
     ).json()
     for unit, lesson in enumerate(lessons):
         assert lesson["title"] == LESSONS[unit]["ru"][0]
+        if unit:
+            assert lesson["locked"] and lesson["content"] == ""
+            assert lesson["external_video_url"] is None
+            continue
         assert PHRASES[unit]["ru"][0] in lesson["content"]
         assert PHRASES[unit]["ko"][0] in lesson["content"]
         assert lesson["resource_url"] is None

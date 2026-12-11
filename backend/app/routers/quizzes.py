@@ -30,6 +30,7 @@ from app.core.schemes.quiz import (
     QuizQuestionResponse,
     QuizResponse,
 )
+from app.core.learning_sequence import FINISH_ASSESSMENTS, require_quiz_access, sequence_status
 from app.database import get_db
 from app.models import (
     Course,
@@ -45,6 +46,7 @@ from app.models import (
     QuizAttempt,
     QuizQuestion,
     User,
+    VideoWatchProgress,
 )
 
 router = APIRouter(tags=["Quizzes and Assessments"])
@@ -53,7 +55,6 @@ MAX_QUIZ_PDF_PAGES = 50
 MIN_QUIZ_SOURCE_CHARS = 80
 MAX_QUIZ_SOURCE_CHARS = 24_000
 GENERATED_QUIZ_PASSING_SCORE = 60
-QUIZ_RETRY_DELAY = timedelta(hours=24)
 
 
 def get_lesson_context(
@@ -82,30 +83,13 @@ def get_quiz(lesson_id: uuid.UUID, db: Session, *, for_update: bool = False) -> 
     return (query.with_for_update() if for_update else query).first()
 
 
-def quiz_attempt_lock(attempt: QuizAttempt) -> QuizAttemptLock:
-    if attempt.passed:
-        return QuizAttemptLock(reason="passed")
-    submitted_at = attempt.submitted_at
-    if submitted_at.tzinfo is None:
-        submitted_at = submitted_at.replace(tzinfo=UTC)
-    return QuizAttemptLock(reason="cooldown", retry_at=submitted_at + QUIZ_RETRY_DELAY)
-
-
 def get_quiz_attempt_lock(
-    quiz_id: uuid.UUID, user_id: uuid.UUID, now: datetime, db: Session
+    quiz_id: uuid.UUID, user_id: uuid.UUID, db: Session
 ) -> QuizAttemptLock | None:
-    attempt = (
-        db.query(QuizAttempt)
-        .filter(QuizAttempt.quiz_id == quiz_id, QuizAttempt.user_id == user_id)
-        .order_by(QuizAttempt.passed.desc(), QuizAttempt.submitted_at.desc())
-        .first()
+    passed = (
+        db.query(QuizAttempt.id).filter_by(quiz_id=quiz_id, user_id=user_id, passed=True).first()
     )
-    if attempt is None:
-        return None
-    lock = quiz_attempt_lock(attempt)
-    if lock.retry_at is not None and lock.retry_at <= now:
-        return None
-    return lock
+    return QuizAttemptLock(reason="passed") if passed else None
 
 
 def to_quiz_response(quiz: Quiz, db: Session) -> QuizResponse:
@@ -343,7 +327,7 @@ def read_quiz(
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
     if course.owner_id != current_user.id and (
-        lock := get_quiz_attempt_lock(quiz.id, current_user.id, datetime.now(UTC), db)
+        lock := get_quiz_attempt_lock(quiz.id, current_user.id, db)
     ):
         return QuizResponse(
             id=quiz.id,
@@ -353,6 +337,8 @@ def read_quiz(
             questions=[],
             attempt_lock=lock,
         )
+    if course.owner_id != current_user.id:
+        require_quiz_access(lesson, current_user.id, db)
     response = to_quiz_response(quiz, db)
     questions = (
         db.query(QuizQuestion)
@@ -420,7 +406,6 @@ def update_quiz(
         )
         grading_changed = (
             quiz.title != quiz_data.title
-            or quiz.passing_score != quiz_data.passing_score
             or len(saved_questions) != len(quiz_data.questions)
             or any(
                 (saved.prompt, saved.choices, saved.correct_index, saved.points)
@@ -440,7 +425,6 @@ def update_quiz(
         return to_quiz_response(quiz, db)
 
     quiz.title = quiz_data.title
-    quiz.passing_score = quiz_data.passing_score
     db.query(LessonTranslation).filter(LessonTranslation.lesson_id == lesson.id).update(
         {LessonTranslation.quiz_content: None}, synchronize_session=False
     )
@@ -510,19 +494,11 @@ def submit_quiz_attempt(
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
     now = datetime.now(UTC)
-    lock = get_quiz_attempt_lock(quiz.id, current_user.id, now, db)
-    if lock is not None:
-        if lock.retry_at is None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="You have already passed this quiz"
-            )
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Try again 24 hours after your last failed quiz attempt",
-            headers={"Retry-After": str(ceil((lock.retry_at - now).total_seconds()))},
-        )
+    if get_quiz_attempt_lock(quiz.id, current_user.id, db):
+        raise HTTPException(status_code=409, detail="You have already passed this quiz")
 
     questions = db.query(QuizQuestion).filter(QuizQuestion.quiz_id == quiz.id).all()
+    require_quiz_access(lesson, current_user.id, db)
     question_by_id = {question.id: question for question in questions}
     selected_answers = {
         str(answer.question_id): answer.selected_index for answer in attempt_data.answers
@@ -571,16 +547,21 @@ def submit_quiz_attempt(
         earned_points=earned_points,
         total_points=total_points,
         score_percent=score_percent,
-        passed=score_percent >= quiz.passing_score,
+        passed=not mistakes,
         submitted_at=now,
     )
+    if mistakes:
+        db.query(LessonProgress).filter_by(lesson_id=lesson.id, user_id=current_user.id).delete()
+        db.query(VideoWatchProgress).filter_by(
+            lesson_id=lesson.id, user_id=current_user.id
+        ).delete()
     db.add(attempt)
     db.commit()
     db.refresh(attempt)
     return QuizAttemptFeedbackResponse(
         **to_attempt_response(attempt, len(questions)).model_dump(),
         mistakes=mistakes,
-        attempt_lock=quiz_attempt_lock(attempt),
+        attempt_lock=QuizAttemptLock(reason="passed") if attempt.passed else None,
     )
 
 
@@ -639,6 +620,8 @@ def get_final_exam_context(course_id: uuid.UUID, user_id: uuid.UUID, db: Session
             status_code=status.HTTP_409_CONFLICT,
             detail="Complete every lesson before the final exam",
         )
+    if not sequence_status(course_id, user_id, db)[1]:
+        raise HTTPException(status_code=409, detail=FINISH_ASSESSMENTS)
     exam = db.query(CourseFinalExam).filter(CourseFinalExam.course_id == course_id).first()
     if exam is None:
         raise HTTPException(
@@ -754,6 +737,25 @@ def save_final_exam_for_owner(
     return to_final_exam_manage_response(exam, db)
 
 
+def latest_final_exam_attempt(course_id: uuid.UUID, user_id: uuid.UUID, db: Session):
+    return (
+        db.query(FinalExamAttempt)
+        .filter_by(course_id=course_id, user_id=user_id)
+        .order_by(FinalExamAttempt.submitted_at.desc(), FinalExamAttempt.id.desc())
+        .first()
+    )
+
+
+def final_exam_retry_at(attempt: FinalExamAttempt | None, now: datetime) -> datetime | None:
+    if attempt is None or attempt.passed:
+        return None
+    submitted_at = attempt.submitted_at
+    if submitted_at.tzinfo is None:
+        submitted_at = submitted_at.replace(tzinfo=UTC)
+    retry_at = submitted_at + timedelta(days=1)
+    return retry_at if retry_at > now else None
+
+
 @router.get("/courses/{course_id}/final-exam", response_model=FinalExamResponse)
 def read_final_exam(
     course_id: uuid.UUID,
@@ -762,15 +764,15 @@ def read_final_exam(
     db: Session = Depends(get_db),
 ) -> FinalExamResponse:
     course, exam, questions = get_final_exam_context(course_id, current_user.id, db)
-    latest = (
-        db.query(FinalExamAttempt)
-        .filter(
-            FinalExamAttempt.course_id == course_id, FinalExamAttempt.user_id == current_user.id
-        )
-        .order_by(FinalExamAttempt.submitted_at.desc())
-        .first()
+    latest = latest_final_exam_attempt(course_id, current_user.id, db)
+    retry_at = final_exam_retry_at(latest, datetime.now(UTC))
+    if retry_at:
+        questions = []
+    localized = (
+        get_final_exam_content_translation(course, exam, questions, language, db)
+        if questions
+        else None
     )
-    localized = get_final_exam_content_translation(course, exam, questions, language, db)
     title = localized["title"] if localized else exam.title
     return FinalExamResponse(
         course_id=course_id,
@@ -789,6 +791,7 @@ def read_final_exam(
             for index, question in enumerate(questions)
         ],
         latest_score=latest.score_percent if latest else None,
+        retry_at=retry_at,
         passed=any(
             attempt.passed
             for attempt in db.query(FinalExamAttempt)
@@ -813,6 +816,16 @@ def submit_final_exam(
     db: Session = Depends(get_db),
 ) -> FinalExamAttemptResponse:
     _, exam, questions = get_final_exam_context(course_id, current_user.id, db)
+    # Serialize attempts before checking the cooldown and consuming the passkey proof.
+    db.query(CourseFinalExam.id).filter_by(id=exam.id).with_for_update().one()
+    now = datetime.now(UTC)
+    retry_at = final_exam_retry_at(latest_final_exam_attempt(course_id, current_user.id, db), now)
+    if retry_at:
+        raise HTTPException(
+            status_code=429,
+            detail="Try the final exam 24 hours after your last failed attempt",
+            headers={"Retry-After": str(ceil((retry_at - now).total_seconds()))},
+        )
     question_by_id = {question.id: question for question in questions}
     selected = {str(answer.question_id): answer.selected_index for answer in attempt_data.answers}
     if len(selected) != len(attempt_data.answers) or set(selected) != {
@@ -841,6 +854,7 @@ def submit_final_exam(
         total_questions=len(question_by_id),
         score_percent=score,
         passed=score >= exam.passing_score,
+        submitted_at=now,
     )
     db.add(attempt)
     db.commit()

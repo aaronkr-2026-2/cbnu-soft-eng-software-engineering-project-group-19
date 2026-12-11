@@ -643,7 +643,7 @@ const dashboardCopy = {
     quizError: "Quizni yuklab bo‘lmadi.",
     result: "Natija",
     passed: "Muvaffaqiyatli o‘tdingiz",
-    notPassed: "O‘tish bali yetmadi",
+    notPassed: "Darsni takrorlang va qayta urinib ko‘ring",
     correctAnswers: "To‘g‘ri javoblar",
     previousAttempts: "Oldingi urinishlar",
     noAttempts: "Hali urinishlar yo‘q.",
@@ -825,7 +825,7 @@ const dashboardCopy = {
     quizError: "Could not load the quiz.",
     result: "Result",
     passed: "You passed",
-    notPassed: "Pass mark not reached",
+    notPassed: "Review the lesson and try again",
     correctAnswers: "Correct answers",
     previousAttempts: "Previous attempts",
     noAttempts: "No attempts yet.",
@@ -1006,7 +1006,7 @@ const dashboardCopy = {
     quizError: "Не удалось загрузить тест.",
     result: "Результат",
     passed: "Тест пройден",
-    notPassed: "Проходной балл не набран",
+    notPassed: "Повторите урок и попробуйте снова",
     correctAnswers: "Правильные ответы",
     previousAttempts: "Предыдущие попытки",
     noAttempts: "Попыток пока нет.",
@@ -1184,7 +1184,7 @@ const dashboardCopy = {
     quizError: "퀴즈를 불러오지 못했어요.",
     result: "결과",
     passed: "통과했어요",
-    notPassed: "통과 점수에 도달하지 못했어요",
+    notPassed: "수업을 복습하고 다시 시도하세요",
     correctAnswers: "정답",
     previousAttempts: "이전 응시",
     noAttempts: "아직 응시 기록이 없어요.",
@@ -1675,12 +1675,13 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
       if (video.playbackRate !== 1) video.playbackRate = 1;
     });
     video.addEventListener("seeking", () => {
-      if (video.currentTime > furthest + 1.5) video.currentTime = furthest;
+      if (video.currentTime > furthest + 0.1) video.currentTime = furthest;
     });
     video.addEventListener("timeupdate", () => {
+      if (video.seeking || video.paused) return;
       if (video.currentTime < video.duration - 1.5) lastEndedItem = null;
-      if (video.currentTime <= furthest + 1.5) furthest = Math.max(furthest, video.currentTime);
-      report(furthest, video.duration, 0, 1);
+      furthest = Math.max(furthest, video.currentTime);
+      report(video.currentTime, video.duration, 0, 1);
     });
     video.addEventListener("ended", () => {
       furthest = video.duration;
@@ -1691,7 +1692,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
   loadYouTubeIframeApi()
     .then(() => progressReady)
     .then(
-      () =>
+      (saved) =>
         new Promise((resolve) => {
           if (!youtubeFrame.isConnected) return resolve();
           const readyTimer = window.setTimeout(() => {
@@ -1703,6 +1704,9 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
             itemCount = 1,
             activeDuration = 0,
             activePosition = 0,
+            lastSample = null,
+            transitioning = false,
+            allowedIndex = saved?.can_complete ? Infinity : (saved?.resume_item_index ?? 0),
             timer;
           const loadItemProgress = async (index) => {
             const result = await api(
@@ -1713,36 +1717,61 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
             if (result) updateMeter(result);
           };
           const poll = async () => {
-            if (!player || busy) return;
+            if (!player || transitioning) return;
             const playlist = player.getPlaylist?.() || [];
             const nextCount = Math.max(1, playlist.length);
             const nextIndex = Math.max(0, player.getPlaylistIndex?.() || 0);
-            if (nextIndex !== activeIndex || nextCount !== itemCount) {
-              if (activeDuration > 0)
-                await report(
-                  activePosition,
-                  activeDuration,
-                  activeIndex,
-                  itemCount,
-                  true,
-                  false,
-                  player.getPlaybackRate() || 1,
-                );
-              activeIndex = nextIndex;
-              itemCount = nextCount;
-              activeDuration = player.getDuration() || 0;
-              activePosition = 0;
-              lastEndedItem = null;
-              await loadItemProgress(activeIndex);
+            const switching = nextIndex !== activeIndex || nextCount !== itemCount;
+            const reachedEnd = activeDuration > 0 && activePosition >= activeDuration - 0.5;
+            if (nextIndex > allowedIndex) {
+              if (nextIndex === activeIndex + 1 && reachedEnd) {
+                allowedIndex = nextIndex;
+              } else {
+                player.playVideoAt(allowedIndex);
+                return;
+              }
+            }
+            if (switching) {
+              transitioning = true;
+              try {
+                if (activeDuration > 0)
+                  await report(
+                    reachedEnd ? activeDuration : activePosition,
+                    activeDuration,
+                    activeIndex,
+                    itemCount,
+                    true,
+                    reachedEnd,
+                    player.getPlaybackRate() || 1,
+                  );
+                activeIndex = nextIndex;
+                itemCount = nextCount;
+                activeDuration = player.getDuration() || 0;
+                activePosition = 0;
+                lastEndedItem = null;
+                lastSample = null;
+                await loadItemProgress(activeIndex);
+              } finally {
+                transitioning = false;
+              }
               return;
             }
             const duration = player.getDuration() || activeDuration;
             const position = player.getCurrentTime() || 0;
             if (duration <= 0) return;
+            const state = player.getPlayerState();
+            const now = performance.now();
+            const rate = player.getPlaybackRate() || 1;
+            const elapsed = lastSample?.playing ? Math.min(2, (now - lastSample.time) / 1000) : 0;
+            const expected = (lastSample?.position ?? 0) + elapsed * rate;
+            if (position > Math.max(furthest, expected) + 0.75) {
+              player.seekTo(furthest, true);
+              return;
+            }
+            lastSample = { time: now, position, playing: state === 1 };
             activeDuration = duration;
             activePosition = position;
-            const state = player.getPlayerState();
-            if (lastReport === null && state !== 0) {
+            if (lastReport === null && state === 1) {
               await report(position <= 1.5 ? 0 : position, duration, activeIndex, itemCount, true);
               return;
             }
@@ -1758,7 +1787,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
                 false,
                 player.getPlaybackRate() || 1,
               );
-            } else if (state === 0) {
+            } else if (state === 0 && position >= duration - 0.75) {
               furthest = duration;
               await report(
                 furthest,
@@ -1790,19 +1819,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
                 resolve();
               },
               onStateChange: (event) => {
-                if (event.data === 1 && lastReport === null) void poll();
-                if (event.data === 0 && activeDuration > 0) {
-                  furthest = activeDuration;
-                  report(
-                    activeDuration,
-                    activeDuration,
-                    activeIndex,
-                    itemCount,
-                    true,
-                    true,
-                    player.getPlaybackRate() || 1,
-                  );
-                }
+                if ([0, 1, 2].includes(event.data)) void poll();
               },
               onError: () => {
                 window.clearTimeout(readyTimer);
@@ -2014,6 +2031,69 @@ const browserCopy = {
     videoProgressNote: "수업 화면에서 시청하면 학습 진도가 저장됩니다.",
   },
 };
+const learningSequenceCopy = {
+  uz: [
+    "Avval oldingi darsni tugating va undagi quiz hamda mashqdan o‘ting.",
+    "Quiz va mashqni boshlash uchun avval darsni yakunlang.",
+    "Yakuniy imtihondan oldin quizlar va majburiy mashqlardan o‘ting.",
+    "Keyingi bosqich uchun majburiy mashq",
+    "AI baholash mezoni va to‘g‘ri javob namunasi",
+    "Javob tekshirilmoqda…",
+    "Keyingi bosqichlarni yangilash",
+  ],
+  en: [
+    "Finish the previous lesson and pass its quiz and assignment if present.",
+    "Complete the lesson before starting its quiz or assignment.",
+    "Pass the quizzes and required assignments before the final exam.",
+    "Required to unlock the next stage",
+    "AI grading criteria and example correct answer",
+    "Checking your answer…",
+    "Refresh learning stages",
+  ],
+  ru: [
+    "Завершите предыдущий урок и сдайте его тест и задание, если они есть.",
+    "Завершите урок, чтобы открыть тест и задание.",
+    "Сдайте тесты и обязательные задания перед итоговым экзаменом.",
+    "Обязательно для следующего этапа",
+    "Критерии оценки ИИ и пример правильного ответа",
+    "Проверяем ответ…",
+    "Обновить этапы обучения",
+  ],
+  ko: [
+    "이전 수업을 완료하고 퀴즈와 과제가 있으면 통과하세요.",
+    "수업을 완료하면 퀴즈와 과제를 시작할 수 있어요.",
+    "최종 시험 전에 퀴즈와 필수 과제를 통과하세요.",
+    "다음 단계에 필요한 필수 과제",
+    "AI 채점 기준과 정답 예시",
+    "답안을 채점 중입니다…",
+    "학습 단계 새로고침",
+  ],
+};
+
+const reviewLessonCopy = {
+  uz: "Darsni qayta o‘rganish",
+  en: "Review the lesson",
+  ru: "Повторить урок",
+  ko: "수업 다시 보기",
+};
+
+const assignmentBeforeQuizCopy = {
+  uz: "Quizni ochish uchun avval dars mashqini yuboring.",
+  en: "Submit the lesson assignment before opening its quiz.",
+  ru: "Отправьте задание урока, чтобы открыть тест.",
+  ko: "수업 과제를 제출하면 퀴즈를 열 수 있어요.",
+};
+
+function learningGateMessage(error) {
+  const copy = learningSequenceCopy[language];
+  return {
+    "Finish the previous lesson and pass its quiz and assignment if present": copy[0],
+    "Complete this lesson before opening its quiz or assignment": copy[1],
+    "Submit the lesson assignment before opening its quiz": assignmentBeforeQuizCopy[language],
+    "Pass the required quizzes and assignments before the final exam": copy[2],
+  }[error?.message];
+}
+
 function t(key) {
   if (key === "resumeLearning") return resumeLearningCopy[language];
   return (
@@ -2379,13 +2459,17 @@ async function openLearnerCourse(
     }
     if (!examUnlocked) return;
 
+    let examMessage;
     const [exam, certificate, review] = await Promise.all([
-      api(`/courses/${courseId}/final-exam`, options).catch(() => null),
+      api(`/courses/${courseId}/final-exam`, options).catch((error) => {
+        examMessage = learningGateMessage(error);
+        return null;
+      }),
       api(`/courses/${courseId}/certificate/me`, options).catch(() => null),
       api(`/courses/${courseId}/reviews/me`, options).catch(() => null),
     ]);
     if (request.signal.aborted) return;
-    renderCourseCompletion(host, courseId, exam, certificate, review);
+    renderCourseCompletion(host, courseId, exam, certificate, review, examMessage);
     const action = host.querySelector("[data-final-exam], [data-certificate]");
     if (!openLesson && action) {
       action.focus({ preventScroll: true });
@@ -2743,6 +2827,10 @@ async function openFinalExam(courseId) {
     const exam = await api(
       `/courses/${courseId}/final-exam?language=${encodeURIComponent(language)}`,
     );
+    if (exam.retry_at) {
+      host.innerHTML = `<h2>${escapeHtml(exam.title)}</h2><p role="status">${escapeHtml(quizLockText({ retry_at: exam.retry_at }))}</p>`;
+      return;
+    }
     const presentedQuestions = shuffled(exam.questions).map(shuffledQuestion);
     const questions = presentedQuestions
       .map(
@@ -2771,7 +2859,10 @@ async function openFinalExam(courseId) {
         });
         resultBox.className = result.passed ? "passed" : "not-passed";
         resultBox.textContent = `${result.passed ? t("examPassed") : t("examFailed")} ${result.score_percent}%`;
-        if (result.passed) {
+        if (!result.passed) {
+          resultBox.append(` · ${t("quizRetryLater")}`);
+          form.replaceChildren(resultBox);
+        } else {
           setTimeout(() => {
             dialog.close();
             if (activeCourseId === courseId) openLearnerCourse(courseId, { openLesson: false });
@@ -2779,7 +2870,9 @@ async function openFinalExam(courseId) {
           }, 900);
         }
       } catch (error) {
-        resultBox.textContent = error.message || t("examError");
+        resultBox.textContent =
+          error.status === 429 ? t("quizRetryLater") : error.message || t("examError");
+        if (error.status === 429) form.replaceChildren(resultBox);
       }
     });
   } catch (error) {
@@ -2796,7 +2889,6 @@ function renderQuizEditor(course, lesson, quiz) {
   const editing = Boolean(quiz);
   return `<form class="studio-form quiz-create-form" data-quiz-form data-quiz-course="${course.id}" data-quiz-lesson="${lesson.id}" data-existing-quiz="${editing}" ${editing ? "hidden" : ""}>
     <label><span>${escapeHtml(t("quizTitleLabel"))}</span><input name="title" minlength="3" maxlength="200" value="${escapeHtml(quiz?.title || "")}" required /></label>
-    <label><span>${escapeHtml(t("passingScore"))}</span><input name="passing_score" type="number" min="0" max="100" value="${quiz?.passing_score ?? 60}" required /></label>
     <div class="ai-quiz-action"><button type="button" class="button button-outline" data-generate-ai-quiz>${escapeHtml(t("generateQuiz"))}</button><p class="studio-form-message" data-ai-quiz-message role="status"></p></div>
     <div class="quiz-question-editor-list">${questions
       .map(
@@ -2820,13 +2912,13 @@ function renderAssignmentEditor(course, lesson, assignment, submissions) {
       ? submissions
           .map(
             (submission) =>
-              `<form class="studio-form assignment-grade-form" data-assignment-grade data-course-id="${course.id}" data-lesson-id="${lesson.id}" data-submission-id="${submission.id}"><b>${escapeHtml(submission.learner_name || t("assignmentSubmissionsLabel"))}</b><p>${escapeHtml(submission.answer)}</p><label><span>${escapeHtml(t("assignmentScoreLabel"))} / ${assignment.max_score}</span><input name="score" type="number" min="0" max="${assignment.max_score}" value="${submission.score ?? 0}" required /></label><label><span>${escapeHtml(t("assignmentFeedbackLabel"))}</span><textarea name="feedback" rows="2">${escapeHtml(submission.feedback || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(t("assignmentGradeButton"))}</button></form>`,
+              `<form class="studio-form assignment-grade-form" data-assignment-grade data-course-id="${course.id}" data-lesson-id="${lesson.id}" data-submission-id="${submission.id}"><b>${escapeHtml(submission.learner_name || t("assignmentSubmissionsLabel"))}</b><p>${escapeHtml(submission.answer)}</p><label><span>${escapeHtml(t("assignmentScoreLabel"))} / ${assignment.max_score}</span><input name="score" type="number" min="0" max="${assignment.max_score}" value="${submission.score ?? 0}" required /></label><label><span>${escapeHtml(t("assignmentFeedbackLabel"))}</span><textarea name="feedback" rows="2">${escapeHtml(submission.feedback || "")}</textarea></label><label><span>${escapeHtml(t("result"))}</span><select name="passed"><option value="false" ${submission.passed !== true ? "selected" : ""}>${escapeHtml(t("notPassed"))}</option><option value="true" ${submission.passed === true ? "selected" : ""}>${escapeHtml(t("passed"))}</option></select></label><button class="button button-outline" type="submit">${escapeHtml(t("assignmentGradeButton"))}</button></form>`,
           )
           .join("")
       : assignment
         ? `<p class="panel-empty">${escapeHtml(t("assignmentNoSubmissions"))}</p>`
         : "";
-  return `<details class="assignment-editor"><summary>${escapeHtml(assignment?.title || t("assignmentTitleLabel"))}</summary><form class="studio-form assignment-form" data-assignment-form data-course-id="${course.id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentTitleLabel"))}</span><input name="title" minlength="3" maxlength="200" value="${escapeHtml(assignment?.title || "")}" required /></label><label><span>${escapeHtml(t("assignmentInstructionsLabel"))}</span><textarea name="instructions" rows="3" maxlength="10000" required>${escapeHtml(assignment?.instructions || "")}</textarea></label><label><span>${escapeHtml(t("assignmentMaxScoreLabel"))}</span><input name="max_score" type="number" min="1" max="1000" value="${assignment?.max_score || 100}" required /></label><div class="studio-form-actions"><button class="button button-dark" type="submit">${escapeHtml(t("assignmentSaveButton"))}</button>${assignment ? `<button class="button button-outline" type="button" data-delete-assignment data-course-id="${course.id}" data-lesson-id="${lesson.id}">${escapeHtml(t("assignmentDeleteButton"))}</button>` : ""}</div><p class="studio-form-message" role="status"></p></form>${assignment ? `<h5>${escapeHtml(t("assignmentSubmissionsLabel"))}</h5>${submissionList}` : ""}</details>`;
+  return `<details class="assignment-editor"><summary>${escapeHtml(assignment?.title || t("assignmentTitleLabel"))}</summary><form class="studio-form assignment-form" data-assignment-form data-course-id="${course.id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentTitleLabel"))}</span><input name="title" minlength="3" maxlength="200" value="${escapeHtml(assignment?.title || "")}" required /></label><label><span>${escapeHtml(t("assignmentInstructionsLabel"))}</span><textarea name="instructions" rows="3" maxlength="10000" required>${escapeHtml(assignment?.instructions || "")}</textarea></label><label><span>${escapeHtml(t("assignmentMaxScoreLabel"))}</span><input name="max_score" type="number" min="1" max="1000" value="${assignment?.max_score || 100}" required /></label><label><span>${escapeHtml(learningSequenceCopy[language][4])}</span><textarea name="grading_criteria" rows="4" maxlength="10000">${escapeHtml(assignment?.grading_criteria || "")}</textarea></label><div class="studio-form-actions"><button class="button button-dark" type="submit">${escapeHtml(t("assignmentSaveButton"))}</button>${assignment ? `<button class="button button-outline" type="button" data-delete-assignment data-course-id="${course.id}" data-lesson-id="${lesson.id}">${escapeHtml(t("assignmentDeleteButton"))}</button>` : ""}</div><p class="studio-form-message" role="status"></p></form>${assignment ? `<h5>${escapeHtml(t("assignmentSubmissionsLabel"))}</h5>${submissionList}` : ""}</details>`;
 }
 
 function renderLessonMaterialsEditor(course, lesson) {
@@ -3539,6 +3631,7 @@ async function loadInstructorCourses() {
                 title: form.elements.title.value,
                 instructions: form.elements.instructions.value,
                 max_score: Number(form.elements.max_score.value),
+                grading_criteria: form.elements.grading_criteria.value || null,
               }),
             },
           );
@@ -3572,6 +3665,7 @@ async function loadInstructorCourses() {
               method: "PUT",
               body: JSON.stringify({
                 score: Number(form.elements.score.value),
+                passed: form.elements.passed.value === "true",
                 feedback: form.elements.feedback.value || null,
               }),
             },
@@ -3678,7 +3772,6 @@ async function loadInstructorCourses() {
             method: form.dataset.existingQuiz === "true" ? "PUT" : "POST",
             body: JSON.stringify({
               title: values.title,
-              passing_score: Number(values.passing_score),
               questions,
             }),
           });
@@ -3989,7 +4082,7 @@ function renderEnrollmentList(enrollments) {
       <a class="button button-dark" href="#courses">${escapeHtml(t("navCourses"))} <span class="ui-icon icon-arrow" aria-hidden="true"></span></a>
     </div>`;
 }
-function renderLearnerAssignment(lesson, assignment) {
+function renderLearnerAssignment(lesson, assignment, done) {
   const submission = assignment.my_submission;
   const status =
     submission?.status === "graded"
@@ -3997,7 +4090,17 @@ function renderLearnerAssignment(lesson, assignment) {
       : submission
         ? `<p class="assignment-result">${escapeHtml(t("assignmentPendingStatus"))}</p>`
         : "";
-  return `<section class="learner-assignment"><h4>${escapeHtml(assignment.title)}</h4><p>${escapeHtml(assignment.instructions)}</p>${status}<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentAnswerLabel"))}</span><textarea name="answer" rows="4" maxlength="20000" required>${escapeHtml(submission?.answer || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(t(submission ? "assignmentResubmitButton" : "assignmentSubmitButton"))}</button><p class="assignment-form-message" role="status"></p></form></section>`;
+  const copy = learningSequenceCopy[language];
+  const passed = submission?.passed === true;
+  const passing = assignment.required ? `<p>${escapeHtml(copy[3])}</p>` : "";
+  const verdict =
+    submission?.passed != null ? `<p>${escapeHtml(t(passed ? "passed" : "notPassed"))}</p>` : "";
+  const form = passed
+    ? ""
+    : !done
+      ? `<p>${escapeHtml(copy[1])}</p>`
+      : `<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentAnswerLabel"))}</span><textarea name="answer" rows="4" maxlength="20000" required>${escapeHtml(submission?.answer || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(t(submission ? "assignmentResubmitButton" : "assignmentSubmitButton"))}</button><p class="assignment-form-message" role="status"></p></form>`;
+  return `<section class="learner-assignment"><h4>${escapeHtml(assignment.title)}</h4><p>${escapeHtml(assignment.instructions)}</p>${passing}${verdict}${status}${form}</section>`;
 }
 
 function mountLessonNote(panel, accountId, lessonId) {
@@ -4046,11 +4149,14 @@ function renderLearnerCourse(enrollment, lessons, progress, signal, rememberInit
     progress.total_lessons > 0 && progress.completed_lessons === progress.total_lessons;
   const items = lessons
     .map((lesson) => {
+      if (lesson.locked) {
+        return `<div class="lesson-item"><span class="lesson-status" aria-hidden="true">–</span><div class="lesson-entry"><span class="lesson-name">${escapeHtml(lesson.title)}</span><p>${escapeHtml(learningSequenceCopy[language][0])}</p></div></div>`;
+      }
       const done = progress.completed_lesson_ids.includes(lesson.id);
       const videoRequired =
         lesson.resource_type === "video" &&
         Boolean(lesson.resource_url || lesson.external_video_url);
-      return `<div class="lesson-item"><span class="lesson-status ${done ? "done" : ""}">${done ? "✓" : "○"}</span><div class="lesson-entry"><span class="lesson-name">${escapeHtml(lesson.title)}</span></div>${!done && videoRequired ? `<small class="video-watch-meter" data-watch-progress="${lesson.id}" title="${escapeHtml(t("progress"))}">0%</small>` : ""}${done ? `<span class="completed-label">${t("completed")}</span>` : `<button class="button button-outline" data-complete="${lesson.id}" data-course="${enrollment.course_id}" ${videoRequired ? "disabled" : ""}>${videoRequired ? videoWatchCopy[language] : t("markComplete")}</button>`}<button class="button button-outline quiz-open" data-quiz-course="${enrollment.course_id}" data-quiz-lesson="${lesson.id}">${t("openQuiz")}</button><button class="lesson-toggle" data-toggle="lesson-${lesson.id}" aria-label="${t("openLesson")}">⌄</button><div class="lesson-content" id="lesson-${lesson.id}"><p class="lesson-copy">${escapeHtml(lesson.content)}</p></div><div class="quiz-area" id="quiz-${lesson.id}" hidden></div></div>`;
+      return `<div class="lesson-item"><span class="lesson-status ${done ? "done" : ""}">${done ? "✓" : "○"}</span><div class="lesson-entry"><span class="lesson-name">${escapeHtml(lesson.title)}</span></div>${!done && videoRequired ? `<small class="video-watch-meter" data-watch-progress="${lesson.id}" title="${escapeHtml(t("progress"))}">0%</small>` : ""}${done ? `<span class="completed-label">${t("completed")}</span>` : `<button class="button button-outline" data-complete="${lesson.id}" data-course="${enrollment.course_id}" ${videoRequired ? "disabled" : ""}>${videoRequired ? videoWatchCopy[language] : t("markComplete")}</button>`}<button class="button button-outline quiz-open" data-quiz-course="${enrollment.course_id}" data-quiz-lesson="${lesson.id}" ${done ? "" : `disabled title="${escapeHtml(learningSequenceCopy[language][1])}"`}>${t("openQuiz")}</button><button class="lesson-toggle" data-toggle="lesson-${lesson.id}" aria-label="${t("openLesson")}">⌄</button><div class="lesson-content" id="lesson-${lesson.id}"><p class="lesson-copy">${escapeHtml(lesson.content)}</p></div><div class="quiz-area" id="quiz-${lesson.id}" hidden></div></div>`;
     })
     .join("");
   container.innerHTML = `<article class="enrolled-card" id="course-${enrollment.course_id}"><div class="enrolled-top"><div><div class="section-label">${t("progress")}</div><h3 tabindex="-1">${escapeHtml(enrollment.course_title)}</h3><p>${lessons.length} ${t("lessonCount")}</p></div><strong>${progress.progress_percent}%</strong></div><div class="progress-track course-progress" style="--progress:${progress.progress_percent}%"><span></span></div><div class="progress-summary"><span>${progress.completed_lessons}/${progress.total_lessons} ${t("completed")}</span><span>${progress.progress_percent}%</span></div><div class="lessons-list">${items || `<div class="panel-empty">${t("emptyLessons")}</div>`}</div><div class="course-actions"><div class="course-completion-actions">${progress.total_lessons > 0 ? `<p class="exam-unavailable">${escapeHtml(t(completed ? "loadingCourse" : "finalExamLocked"))}</p>` : ""}</div></div></article>`;
@@ -4149,7 +4255,8 @@ function bindLearnerCourseActions(
           `/courses/${button.dataset.course}/progress/lessons/${button.dataset.complete}/complete`,
           { method: "POST" },
         );
-        if (activeCourseId === courseId) openLearnerCourse(courseId, { openLesson: false });
+        if (activeCourseId === courseId)
+          openLearnerCourse(courseId, { lessonId: button.dataset.complete });
         loadDashboard();
       } catch (error) {
         button.disabled = false;
@@ -4236,9 +4343,14 @@ function bindLearnerCourseActions(
             if (!assignment || !panel.isConnected) return;
             panel.insertAdjacentHTML(
               "beforeend",
-              renderLearnerAssignment({ id: lessonId, course_id: courseId }, assignment),
+              renderLearnerAssignment(
+                { id: lessonId, course_id: courseId },
+                assignment,
+                !container.querySelector(`[data-complete="${lessonId}"]`),
+              ),
             );
-            bindLearnerAssignment(panel.querySelector("[data-assignment-submit]"), courseId);
+            const form = panel.querySelector("[data-assignment-submit]");
+            if (form) bindLearnerAssignment(form, courseId);
           })
           .catch(() => {
             delete panel.dataset.assignmentLoaded;
@@ -4252,24 +4364,32 @@ function bindLearnerAssignment(form, courseId) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const message = form.querySelector(".assignment-form-message");
+    const submit = form.querySelector("button[type=submit]");
+    if (submit.disabled) return;
+    submit.disabled = true;
+    message.textContent = learningSequenceCopy[language][5];
     try {
       await api(
-        `/courses/${form.dataset.courseId}/lessons/${form.dataset.lessonId}/assignment/submissions`,
+        `/courses/${form.dataset.courseId}/lessons/${form.dataset.lessonId}/assignment/submissions?language=${encodeURIComponent(language)}`,
         { method: "POST", body: JSON.stringify({ answer: form.elements.answer.value }) },
       );
-      if (form.isConnected) await openLearnerCourse(courseId);
+      if (form.isConnected) await openLearnerCourse(courseId, { lessonId: form.dataset.lessonId });
     } catch (error) {
-      message.textContent = error.message || t("studioError");
+      message.textContent = learningGateMessage(error) || error.message || t("studioError");
+    } finally {
+      submit.disabled = false;
     }
   });
 }
 
-function renderCourseCompletion(container, courseId, exam, certificate, review) {
+function renderCourseCompletion(container, courseId, exam, certificate, review, examMessage) {
   container.querySelector(".course-completion-actions").innerHTML = exam
     ? exam.passed
       ? `<button class="button button-outline certificate-button" data-certificate="${courseId}" data-issued="${certificate ? "true" : "false"}">${t(certificate ? "viewCertificate" : "certificateButton")}</button>`
-      : `<button class="button button-dark final-exam-button" data-final-exam="${courseId}">${t("finalExam")}${exam.latest_score !== null ? ` · ${exam.latest_score}%` : ""}</button>`
-    : `<p class="exam-unavailable">${escapeHtml(t("finalExamUnavailable"))}</p>`;
+      : exam.retry_at
+        ? `<p class="exam-unavailable" role="status">${escapeHtml(quizLockText({ retry_at: exam.retry_at }))}</p>`
+        : `<button class="button button-dark final-exam-button" data-final-exam="${courseId}">${t("finalExam")}${exam.latest_score !== null ? ` · ${exam.latest_score}%` : ""}</button>`
+    : `<p class="exam-unavailable">${escapeHtml(examMessage || t("finalExamUnavailable"))}</p>`;
   container
     .querySelector(".enrolled-card")
     .insertAdjacentHTML(
@@ -4346,7 +4466,7 @@ async function openQuiz(courseId, lessonId) {
     const quiz = await api(
       `/courses/${courseId}/lessons/${lessonId}/quiz?language=${encodeURIComponent(language)}`,
     );
-    panel.innerHTML = `<div class="quiz-heading"><div><h4>${escapeHtml(quiz.title || t("quizTitle"))}</h4><p>${t("passingScore")}: ${quiz.passing_score}%</p></div></div><div class="attempt-history"></div>`;
+    panel.innerHTML = `<div class="quiz-heading"><div><h4>${escapeHtml(quiz.title || t("quizTitle"))}</h4></div></div><div class="attempt-history"></div>`;
     const history = panel.querySelector(".attempt-history");
     const attemptsUrl = `/courses/${courseId}/lessons/${lessonId}/quiz/attempts`;
     let historyVersion = 0;
@@ -4400,6 +4520,26 @@ async function openQuiz(courseId, lessonId) {
         hint.remove();
         form.replaceChildren(result);
         renderQuizMistakes(feedback, attempt.mistakes ?? [], presentedQuestions, lessonId);
+        const next = document.createElement("button");
+        next.type = "button";
+        next.className = "button button-outline";
+        next.textContent = attempt.passed
+          ? learningSequenceCopy[language][6]
+          : reviewLessonCopy[language];
+        if (!attempt.passed) {
+          const item = panel.closest(".lesson-item");
+          const content = item.querySelector(".lesson-content");
+          content.querySelector("video")?.pause();
+          content.querySelector("iframe")?.remove();
+          content.querySelectorAll("button").forEach((button) => {
+            button.disabled = true;
+          });
+          item.querySelector("[data-quiz-lesson]").disabled = true;
+        }
+        next.addEventListener("click", () =>
+          openLearnerCourse(courseId, attempt.passed ? {} : { lessonId }),
+        );
+        result.after(next);
         void refreshHistory();
       } catch (error) {
         if (form.isConnected && [409, 429].includes(error.status)) {
@@ -4412,7 +4552,7 @@ async function openQuiz(courseId, lessonId) {
     });
     void refreshHistory();
   } catch (error) {
-    panel.innerHTML = `<p class="panel-empty">${error.status === 404 ? t("noQuiz") : t("quizError")}</p>`;
+    panel.innerHTML = `<p class="panel-empty">${escapeHtml(learningGateMessage(error) || (error.status === 404 ? t("noQuiz") : t("quizError")))}</p>`;
   }
 }
 
