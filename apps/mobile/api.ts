@@ -209,6 +209,7 @@ export type Assignment = {
   instructions: string;
   max_score: number;
   required: boolean;
+  ai_grading?: boolean;
   my_submission: AssignmentSubmission | null;
 };
 

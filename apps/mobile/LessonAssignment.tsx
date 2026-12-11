@@ -61,6 +61,7 @@ export function LessonAssignment({
         {assignment.title}
       </Text>
       <Text style={styles.body}>{assignment.instructions}</Text>
+      {assignment.ai_grading && <Text style={styles.category}>{t("assignmentAiGrading")}</Text>}
       {assignment.required && <Text style={styles.muted}>{t("requiredExercise")}</Text>}
       {submission?.passed != null && (
         <Text style={styles.muted}>{t(passed ? "exerciseAccepted" : "exerciseNeedsRevision")}</Text>
@@ -85,7 +86,13 @@ export function LessonAssignment({
             editable={!sending}
           />
           <Button
-            title={t(sending ? "assignmentChecking" : "assignmentSubmit")}
+            title={t(
+              sending
+                ? "assignmentChecking"
+                : assignment.ai_grading
+                  ? "assignmentSubmitForAi"
+                  : "assignmentSubmit",
+            )}
             disabled={sending || !answer.trim()}
             onPress={() => void send()}
           />
