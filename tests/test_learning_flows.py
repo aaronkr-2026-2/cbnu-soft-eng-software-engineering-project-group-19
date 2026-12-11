@@ -1250,6 +1250,7 @@ def test_video_resume_reports_first_unfinished_item_and_contiguous_position(clie
     finished = report(1, 10, elapsed=6, ended=True)
     assert finished["resume_item_index"] is None
     assert finished["can_complete"] is True
+    assert report(1, 4)["can_complete"] is True
     assert client.post(f"{lesson_url}/complete", headers=learner).status_code == 200
 
 

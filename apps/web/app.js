@@ -1506,6 +1506,14 @@ function materialTypeText(type) {
     type === "pdf" ? "pdf" : type === "video" ? "video" : type === "audio" ? "audio" : "text",
   );
 }
+const incompleteVideoCopy = {
+  uz: "Videoning ayrim qismlari qayd etilmagan. Birinchi qayd etilmagan joydan davom eting.",
+  en: "Some parts of the video are still unwatched. Resume from the first unrecorded point.",
+  ru: "Некоторые фрагменты не засчитаны. Продолжите с первого незасчитанного места.",
+  ko: "시청 기록이 없는 구간이 있어요. 첫 미기록 지점부터 다시 재생하세요.",
+};
+const VIDEO_RESUME_OVERLAP_SECONDS = 2;
+
 function renderVideoPlayer(player, preview) {
   if (preview) {
     return `<div class="lesson-resource lesson-video">${player}</div>`;
@@ -1513,6 +1521,8 @@ function renderVideoPlayer(player, preview) {
   return `<div class="lesson-resource lesson-video">
     <div data-video-player>${player}</div>
     <div class="lesson-video-actions">
+      <p class="lesson-video-status" data-video-incomplete role="status" hidden>${escapeHtml(incompleteVideoCopy[language])}</p>
+      <button class="button button-outline button-small" type="button" data-video-resume hidden>${escapeHtml(t("resumeLearning"))}</button>
       <p class="lesson-video-status" data-video-error role="status" hidden>${escapeHtml(t("videoPlaybackError"))}</p>
       <button class="button button-outline button-small" type="button" data-video-retry hidden>${escapeHtml(t("videoRetry"))}</button>
       <button class="button button-outline button-small" type="button" data-lesson-browser>${escapeHtml(t("openInBrowser"))}</button>
@@ -1571,7 +1581,7 @@ function renderLessonResource(lesson, { preview = false } = {}) {
           params.set("list", playlist);
           if (!video) params.set("listType", "playlist");
         }
-        const embedded = `<div class="youtube-watch"><iframe data-watch-youtube="${escapeHtml(lesson.id)}" src="https://www.youtube-nocookie.com/embed/${video || "videoseries"}?${params}" title="${escapeHtml(lesson.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+        const embedded = `<div class="youtube-watch"><iframe data-watch-youtube="${escapeHtml(lesson.id)}" ${preview ? "src" : "data-video-src"}="https://www.youtube-nocookie.com/embed/${video || "videoseries"}?${params}" title="${escapeHtml(lesson.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
         return renderVideoPlayer(embedded, preview) + extraMaterials;
       }
     }
@@ -1594,6 +1604,8 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
   if (!video && !youtubeFrame) return;
   const button = document.querySelector(`[data-complete="${lesson.id}"]`);
   const meter = document.querySelector(`[data-watch-progress="${lesson.id}"]`);
+  const incomplete = container.querySelector("[data-video-incomplete]");
+  const resume = container.querySelector("[data-video-resume]");
   let furthest = 0,
     lastReport = null,
     lastEndedItem = null,
@@ -1601,9 +1613,13 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
     busy = false;
   const updateMeter = (result) => {
     if (meter) meter.textContent = `${Math.floor(result.completion_percent)}%`;
-    if (result.can_complete && button) {
-      button.disabled = false;
-      button.textContent = t("markComplete");
+    if (result.can_complete) {
+      if (incomplete) incomplete.hidden = true;
+      if (resume) resume.hidden = true;
+      if (button) {
+        button.disabled = false;
+        button.textContent = t("markComplete");
+      }
     }
   };
   const report = async (
@@ -1639,6 +1655,10 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
       lastReport = position;
       if (ended) lastEndedItem = itemIndex;
       updateMeter(result);
+      if (ended && itemIndex === itemCount - 1 && !result.can_complete) {
+        if (incomplete) incomplete.hidden = false;
+        if (resume) resume.hidden = false;
+      }
     } catch {
       // Keep the last successful position so the next playback event can retry.
     } finally {
@@ -1666,8 +1686,9 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
     const initializeVideo = async () => {
       showError(false);
       await progressReady;
-      if (furthest > 0 && furthest < video.duration) video.currentTime = furthest;
-      report(furthest, video.duration, 0, 1, true);
+      if (furthest > 0 && furthest < video.duration)
+        video.currentTime = Math.max(0, furthest - VIDEO_RESUME_OVERLAP_SECONDS);
+      report(video.currentTime, video.duration, 0, 1, true);
     };
     if (video.readyState >= 1) initializeVideo();
     else video.addEventListener("loadedmetadata", initializeVideo, { once: true });
@@ -1708,6 +1729,18 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
             transitioning = false,
             allowedIndex = saved?.can_complete ? Infinity : (saved?.resume_item_index ?? 0),
             timer;
+          const embed = new URL(youtubeFrame.dataset.videoSrc);
+          const playlistId = embed.searchParams.get("list");
+          const resumeIndex = saved?.resume_item_index ?? 0;
+          const resumeAt =
+            saved && !saved.can_complete
+              ? Math.max(
+                  0,
+                  Math.floor(saved.resume_position_seconds - VIDEO_RESUME_OVERLAP_SECONDS),
+                )
+              : 0;
+          if (!playlistId && resumeAt > 0) embed.searchParams.set("start", String(resumeAt));
+          youtubeFrame.src = embed.href;
           const loadItemProgress = async (index) => {
             const result = await api(
               `/courses/${courseId}/progress/lessons/${lesson.id}/video-watch?item_index=${index}`,
@@ -1762,7 +1795,7 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
             const state = player.getPlayerState();
             const now = performance.now();
             const rate = player.getPlaybackRate() || 1;
-            const elapsed = lastSample?.playing ? Math.min(2, (now - lastSample.time) / 1000) : 0;
+            const elapsed = lastSample?.playing ? (now - lastSample.time) / 1000 : 0;
             const expected = (lastSample?.position ?? 0) + elapsed * rate;
             if (position > Math.max(furthest, expected) + 0.75) {
               player.seekTo(furthest, true);
@@ -1810,6 +1843,15 @@ function setupVideoCompletion(container, courseId, lesson, showError) {
                   itemCount = Math.max(1, (player.getPlaylist?.() || []).length);
                   activeIndex = Math.max(0, player.getPlaylistIndex?.() || 0);
                   activeDuration = player.getDuration() || 0;
+                  if (playlistId && (resumeIndex > 0 || resumeAt > 0)) {
+                    player.cuePlaylist({
+                      listType: "playlist",
+                      list: playlistId,
+                      index: resumeIndex,
+                      startSeconds: resumeAt,
+                    });
+                    activeDuration = 0;
+                  }
                   await loadItemProgress(activeIndex);
                   await poll();
                   timer = window.setInterval(poll, 1000);
@@ -4395,12 +4437,18 @@ function bindLearnerCourseActions(
               },
             );
           };
-          retry.addEventListener("click", () => {
+          const resume = panel.querySelector("[data-video-resume]");
+          const incomplete = panel.querySelector("[data-video-incomplete]");
+          const reloadVideo = () => {
             error.hidden = true;
             retry.hidden = true;
+            resume.hidden = true;
+            incomplete.hidden = true;
             player.innerHTML = initial;
             start();
-          });
+          };
+          retry.addEventListener("click", reloadVideo);
+          resume.addEventListener("click", reloadVideo);
           panel.querySelector("[data-lesson-browser]").addEventListener("click", () => {
             browserHandoffLesson = lessonId;
             browserHandoff.hidden = false;

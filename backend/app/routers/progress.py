@@ -99,11 +99,7 @@ def video_watch_response(
     def item_finished(item: dict) -> bool:
         duration = float(item.get("duration_seconds", 0))
         tolerance = min(1.5, max(0.5, duration * 0.005))
-        return (
-            bool(item.get("completed"))
-            and _covered_seconds(item) >= duration - tolerance
-            and float(item.get("last_position_seconds", 0)) >= duration - tolerance
-        )
+        return bool(item.get("completed")) and _covered_seconds(item) >= duration - tolerance
 
     resume_item = next(
         (index for index in range(item_count) if not item_finished(items.get(str(index), {}))),
