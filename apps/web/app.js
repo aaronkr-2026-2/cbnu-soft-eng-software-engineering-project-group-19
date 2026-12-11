@@ -2070,6 +2070,57 @@ const learningSequenceCopy = {
   ],
 };
 
+const writtenExerciseCopy = {
+  uz: {
+    add: "Matnli mashq qo‘shish",
+    edit: "Matnli mashqni tahrirlash",
+    ai: "AI tekshiradi",
+    instructions: "Topshiriq matni",
+    criteria: "Baholash mezoni va namunaviy javob",
+    example:
+      "Masalan, ikki sabab keltirilsin va har biri misol bilan tushuntirilsin. Namunaviy javobni shu yerga yozing.",
+    requiredCriteria: "AI tekshirishi uchun baholash mezonini kiriting.",
+    submit: "AI tekshiruviga yuborish",
+    revise: "Javobni tuzatib, qayta yuboring.",
+  },
+  en: {
+    add: "Add a written exercise",
+    edit: "Edit written exercise",
+    ai: "AI-graded",
+    instructions: "Exercise prompt",
+    criteria: "Grading criteria and sample answer",
+    example:
+      "For example, give two reasons and explain each with an example. Enter a sample answer here.",
+    requiredCriteria: "Enter grading criteria so AI can check the answers.",
+    submit: "Submit for AI grading",
+    revise: "Revise your answer and submit it again.",
+  },
+  ru: {
+    add: "Добавить письменное задание",
+    edit: "Редактировать письменное задание",
+    ai: "Проверяет ИИ",
+    instructions: "Текст задания",
+    criteria: "Критерии оценки и пример ответа",
+    example:
+      "Например, укажите две причины и объясните каждую на примере. Введите образец ответа здесь.",
+    requiredCriteria: "Введите критерии, по которым ИИ будет проверять ответы.",
+    submit: "Отправить на проверку ИИ",
+    revise: "Исправьте ответ и отправьте его снова.",
+  },
+  ko: {
+    add: "서술형 과제 추가",
+    edit: "서술형 과제 편집",
+    ai: "AI 채점",
+    instructions: "과제 내용",
+    criteria: "채점 기준과 모범 답안",
+    example:
+      "예를 들어 두 가지 이유를 제시하고 각각 예시로 설명하도록 하세요. 여기에 모범 답안을 작성하세요.",
+    requiredCriteria: "AI가 답안을 채점할 수 있도록 기준을 입력하세요.",
+    submit: "AI 채점 요청",
+    revise: "답안을 수정하고 다시 제출하세요.",
+  },
+};
+
 const reviewLessonCopy = {
   uz: "Darsni qayta o‘rganish",
   en: "Review the lesson",
@@ -2907,6 +2958,7 @@ function renderQuizEditor(course, lesson, quiz) {
 }
 
 function renderAssignmentEditor(course, lesson, assignment, submissions) {
+  const copy = writtenExerciseCopy[language];
   const submissionList =
     assignment && submissions.length
       ? submissions
@@ -2918,7 +2970,21 @@ function renderAssignmentEditor(course, lesson, assignment, submissions) {
       : assignment
         ? `<p class="panel-empty">${escapeHtml(t("assignmentNoSubmissions"))}</p>`
         : "";
-  return `<details class="assignment-editor"><summary>${escapeHtml(assignment?.title || t("assignmentTitleLabel"))}</summary><form class="studio-form assignment-form" data-assignment-form data-course-id="${course.id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentTitleLabel"))}</span><input name="title" minlength="3" maxlength="200" value="${escapeHtml(assignment?.title || "")}" required /></label><label><span>${escapeHtml(t("assignmentInstructionsLabel"))}</span><textarea name="instructions" rows="3" maxlength="10000" required>${escapeHtml(assignment?.instructions || "")}</textarea></label><label><span>${escapeHtml(t("assignmentMaxScoreLabel"))}</span><input name="max_score" type="number" min="1" max="1000" value="${assignment?.max_score || 100}" required /></label><label><span>${escapeHtml(learningSequenceCopy[language][4])}</span><textarea name="grading_criteria" rows="4" maxlength="10000">${escapeHtml(assignment?.grading_criteria || "")}</textarea></label><div class="studio-form-actions"><button class="button button-dark" type="submit">${escapeHtml(t("assignmentSaveButton"))}</button>${assignment ? `<button class="button button-outline" type="button" data-delete-assignment data-course-id="${course.id}" data-lesson-id="${lesson.id}">${escapeHtml(t("assignmentDeleteButton"))}</button>` : ""}</div><p class="studio-form-message" role="status"></p></form>${assignment ? `<h5>${escapeHtml(t("assignmentSubmissionsLabel"))}</h5>${submissionList}` : ""}</details>`;
+  return `<details class="assignment-editor">
+    <summary>${escapeHtml(assignment ? `${copy.edit} · ${assignment.title}` : copy.add)}</summary>
+    <form class="studio-form assignment-form" data-assignment-form data-course-id="${course.id}" data-lesson-id="${lesson.id}">
+      <label><span>${escapeHtml(t("assignmentTitleLabel"))}</span><input name="title" minlength="3" maxlength="200" value="${escapeHtml(assignment?.title || "")}" required /></label>
+      <label><span>${escapeHtml(t("assignmentMaxScoreLabel"))}</span><input name="max_score" type="number" min="1" max="1000" value="${assignment?.max_score || 100}" required /></label>
+      <label class="assignment-form-wide"><span>${escapeHtml(copy.instructions)}</span><textarea name="instructions" rows="4" maxlength="10000" required>${escapeHtml(assignment?.instructions || "")}</textarea></label>
+      <label class="assignment-form-wide"><span>${escapeHtml(copy.criteria)}</span><textarea name="grading_criteria" rows="4" maxlength="10000" placeholder="${escapeHtml(copy.example)}" required>${escapeHtml(assignment?.grading_criteria || "")}</textarea></label>
+      <div class="studio-form-actions assignment-form-wide">
+        <button class="button button-dark" type="submit">${escapeHtml(t("assignmentSaveButton"))}</button>
+        ${assignment ? `<button class="button button-outline" type="button" data-delete-assignment data-course-id="${course.id}" data-lesson-id="${lesson.id}">${escapeHtml(t("assignmentDeleteButton"))}</button>` : ""}
+      </div>
+      <p class="studio-form-message assignment-form-wide" role="status"></p>
+    </form>
+    ${assignment ? `<h5>${escapeHtml(t("assignmentSubmissionsLabel"))}</h5>${submissionList}` : ""}
+  </details>`;
 }
 
 function renderLessonMaterialsEditor(course, lesson) {
@@ -3622,6 +3688,13 @@ async function loadInstructorCourses() {
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const message = form.querySelector(".studio-form-message");
+        const criteriaField = form.elements.grading_criteria;
+        const criteria = criteriaField.value.trim();
+        if (!criteria) {
+          message.textContent = writtenExerciseCopy[language].requiredCriteria;
+          criteriaField.focus();
+          return;
+        }
         try {
           await api(
             `/courses/${form.dataset.courseId}/lessons/${form.dataset.lessonId}/assignment`,
@@ -3631,7 +3704,7 @@ async function loadInstructorCourses() {
                 title: form.elements.title.value,
                 instructions: form.elements.instructions.value,
                 max_score: Number(form.elements.max_score.value),
-                grading_criteria: form.elements.grading_criteria.value || null,
+                grading_criteria: criteria,
               }),
             },
           );
@@ -4084,9 +4157,13 @@ function renderEnrollmentList(enrollments) {
 }
 function renderLearnerAssignment(lesson, assignment, done) {
   const submission = assignment.my_submission;
+  const exercise = writtenExerciseCopy[language];
+  const feedback = submission?.feedback
+    ? `<p class="assignment-text">${escapeHtml(submission.feedback)}</p>`
+    : "";
   const status =
     submission?.status === "graded"
-      ? `<p class="assignment-result assignment-graded">${escapeHtml(t("assignmentGradedStatus"))}: ${submission.score}/${assignment.max_score}${submission.feedback ? ` · ${escapeHtml(submission.feedback)}` : ""}</p>`
+      ? `<p class="assignment-result assignment-graded">${escapeHtml(t("assignmentGradedStatus"))} · ${submission.score}/${assignment.max_score}</p>${feedback}`
       : submission
         ? `<p class="assignment-result">${escapeHtml(t("assignmentPendingStatus"))}</p>`
         : "";
@@ -4094,13 +4171,18 @@ function renderLearnerAssignment(lesson, assignment, done) {
   const passed = submission?.passed === true;
   const passing = assignment.required ? `<p>${escapeHtml(copy[3])}</p>` : "";
   const verdict =
-    submission?.passed != null ? `<p>${escapeHtml(t(passed ? "passed" : "notPassed"))}</p>` : "";
+    submission?.passed != null
+      ? `<p>${escapeHtml(passed ? t("passed") : exercise.revise)}</p>`
+      : "";
+  const grading = assignment.ai_grading
+    ? `<p class="assignment-grading-method">${escapeHtml(exercise.ai)}</p>`
+    : "";
   const form = passed
     ? ""
     : !done
       ? `<p>${escapeHtml(copy[1])}</p>`
-      : `<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentAnswerLabel"))}</span><textarea name="answer" rows="4" maxlength="20000" required>${escapeHtml(submission?.answer || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(t(submission ? "assignmentResubmitButton" : "assignmentSubmitButton"))}</button><p class="assignment-form-message" role="status"></p></form>`;
-  return `<section class="learner-assignment"><h4>${escapeHtml(assignment.title)}</h4><p>${escapeHtml(assignment.instructions)}</p>${passing}${verdict}${status}${form}</section>`;
+      : `<form class="assignment-submit-form" data-assignment-submit data-course-id="${lesson.course_id}" data-lesson-id="${lesson.id}"><label><span>${escapeHtml(t("assignmentAnswerLabel"))}</span><textarea name="answer" rows="4" maxlength="20000" required>${escapeHtml(submission?.answer || "")}</textarea></label><button class="button button-outline" type="submit">${escapeHtml(submission ? t("assignmentResubmitButton") : assignment.ai_grading ? exercise.submit : t("assignmentSubmitButton"))}</button><p class="assignment-form-message" role="status"></p></form>`;
+  return `<section class="learner-assignment"><h4>${escapeHtml(assignment.title)}</h4><p class="assignment-text">${escapeHtml(assignment.instructions)}</p>${grading}${passing}${verdict}${status}${form}</section>`;
 }
 
 function mountLessonNote(panel, accountId, lessonId) {

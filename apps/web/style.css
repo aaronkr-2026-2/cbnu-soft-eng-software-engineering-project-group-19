@@ -3735,6 +3735,19 @@ body[dir="rtl"] {
   cursor: pointer;
   font-weight: 700;
 }
+.assignment-editor[open] summary {
+  margin-bottom: 12px;
+}
+.assignment-form .assignment-form-wide {
+  grid-column: 1 / -1;
+}
+.assignment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.assignment-grading-method {
+  font-weight: 700;
+}
 .assignment-editor h5 {
   margin: 16px 0 8px;
 }

@@ -44,6 +44,13 @@ const messages = {
     "Сдайте тесты и обязательные задания перед итоговым экзаменом.",
     "최종 시험 전에 퀴즈와 필수 과제를 통과하세요.",
   ],
+  assignmentAiGrading: ["AI tekshiradi", "AI-graded", "Проверяет ИИ", "AI 채점"],
+  assignmentSubmitForAi: [
+    "AI tekshiruviga yuborish",
+    "Submit for AI grading",
+    "Отправить на проверку ИИ",
+    "AI 채점 요청",
+  ],
   assignmentAnswer: ["Mashq javobi", "Assignment answer", "Ответ на задание", "과제 답변"],
   assignmentSubmit: ["Javobni yuborish", "Submit answer", "Отправить ответ", "답변 제출"],
   assignmentChecking: [
