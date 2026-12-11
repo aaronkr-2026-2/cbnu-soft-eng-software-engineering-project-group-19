@@ -326,19 +326,18 @@ def read_quiz(
     quiz = get_quiz(lesson.id, db)
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
-    if course.owner_id != current_user.id and (
-        lock := get_quiz_attempt_lock(quiz.id, current_user.id, db)
-    ):
-        return QuizResponse(
-            id=quiz.id,
-            lesson_id=lesson.id,
-            title=quiz.title,
-            passing_score=quiz.passing_score,
-            questions=[],
-            attempt_lock=lock,
-        )
     if course.owner_id != current_user.id:
         require_quiz_access(lesson, current_user.id, db)
+        lock = get_quiz_attempt_lock(quiz.id, current_user.id, db)
+        if lock:
+            return QuizResponse(
+                id=quiz.id,
+                lesson_id=lesson.id,
+                title=quiz.title,
+                passing_score=quiz.passing_score,
+                questions=[],
+                attempt_lock=lock,
+            )
     response = to_quiz_response(quiz, db)
     questions = (
         db.query(QuizQuestion)
@@ -493,12 +492,12 @@ def submit_quiz_attempt(
     quiz = get_quiz(lesson.id, db, for_update=True)
     if quiz is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quiz not found")
+    require_quiz_access(lesson, current_user.id, db)
     now = datetime.now(UTC)
     if get_quiz_attempt_lock(quiz.id, current_user.id, db):
         raise HTTPException(status_code=409, detail="You have already passed this quiz")
 
     questions = db.query(QuizQuestion).filter(QuizQuestion.quiz_id == quiz.id).all()
-    require_quiz_access(lesson, current_user.id, db)
     question_by_id = {question.id: question for question in questions}
     selected_answers = {
         str(answer.question_id): answer.selected_index for answer in attempt_data.answers

@@ -786,13 +786,20 @@ function CourseScreen({
               done={done}
               onSubmitted={refresh}
             />
-            {!done && <Text style={styles.muted}>{t("completeLessonForAssessment")}</Text>}
-            <Button
-              title={t("takeQuiz")}
-              onPress={() => setQuizOpen(true)}
-              disabled={working || !done}
-              secondary
-            />
+            {lesson.quiz_status === "lesson_incomplete" && (
+              <Text style={styles.muted}>{t("completeLessonForAssessment")}</Text>
+            )}
+            {lesson.quiz_status === "assignment_pending" && (
+              <Text style={styles.muted}>{t("assignmentBeforeQuiz")}</Text>
+            )}
+            {lesson.quiz_status && lesson.quiz_status !== "unavailable" && (
+              <Button
+                title={t("takeQuiz")}
+                onPress={() => setQuizOpen(true)}
+                disabled={loading || working || lesson.quiz_status !== "ready"}
+                secondary
+              />
+            )}
             {actionError !== undefined && <ErrorNotice error={actionError} />}
             {done ? (
               <Text accessibilityRole="text" style={styles.category}>

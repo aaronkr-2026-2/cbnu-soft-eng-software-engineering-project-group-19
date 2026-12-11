@@ -1527,6 +1527,11 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
 
     monkeypatch.setattr("app.routers.assignments.grade_assignment", grade)
     submission_url = f"{assignment}/submissions"
+
+    def quiz_status():
+        return client.get(f"{course}/lessons", headers=learner).json()[0]["quiz_status"]
+
+    assert quiz_status() == "lesson_incomplete"
     assert client.get(quiz, headers=learner).status_code == 409
     assert client.post(submission_url, headers=learner, json={"answer": "four"}).status_code == 409
     complete_second = f"{course}/progress/lessons/{second}/complete"
@@ -1553,6 +1558,7 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
 
         assert not watch(0)["can_complete"]
         assert not watch(40, True)["can_complete"]
+        assert quiz_status() == "lesson_incomplete"
         assert (
             client.post(f"{course}/progress/lessons/{first}/complete", headers=learner).status_code
             == 409
@@ -1569,9 +1575,12 @@ def test_required_ai_assignment_and_quiz_unlock_the_next_lesson(client, monkeypa
         == rules["grading_criteria"]
     )
     assert client.get(assignment, headers=learner).json()["grading_criteria"] is None
+    assert quiz_status() == "assignment_pending"
     assert client.get(quiz, headers=learner).status_code == 409
     wrong = client.post(submission_url, headers=learner, json={"answer": "five"})
     assert wrong.status_code == 200 and wrong.json()["score"] == 0
+    assert quiz_status() == "ready"
+    assert client.get(quiz, headers=learner).status_code == 200
     question_id = created.json()["questions"][0]["id"]
     attempt = client.post(
         f"{quiz}/attempts",

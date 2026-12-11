@@ -27,6 +27,7 @@ export type Lesson = {
   content: string;
   position: number;
   locked?: boolean;
+  quiz_status?: "unavailable" | "lesson_incomplete" | "assignment_pending" | "ready" | null;
   resource_type: "text" | "video" | "audio" | "pdf";
   resource_url: string | null;
   external_video_url: string | null;
