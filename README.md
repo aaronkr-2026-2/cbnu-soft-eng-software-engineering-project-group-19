@@ -522,6 +522,8 @@ The container waits for PostgreSQL, applies Alembic migrations, and starts the a
 
 The [documentation index](docs/README.md) lists the required weekly reports. The [conference PowerPoint](reports/SCHOLWARD-Academy.pptx) is in the reports folder.
 
+The Software Engineering final materials include the [12-slide before-and-after presentation](reports/Scholward-Software-Engineering-Final.pptx) and the [English speaking script and live code walkthrough](reports/Scholward-Software-Engineering-Walkthrough-Expanded.docx).
+
 ## License
 
 Original project code is available under the [MIT License](LICENSE). Linked videos and other third-party material remain subject to their applicable terms.
