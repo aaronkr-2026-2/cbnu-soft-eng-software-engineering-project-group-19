@@ -96,7 +96,7 @@ Open `http://localhost:8000/app/` to browse the catalogue. The health request sh
 
 Use Python 3.11 or newer and a local PostgreSQL server. By default, the app connects to the local `studyflow_db` database; set `DATABASE_URL` in `backend/.env` to use a different database.
 
-From the repository root:
+From the repository root (macOS/Linux):
 
 ```bash
 cd backend
@@ -104,6 +104,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 test -f .env || cp .env.example .env
+```
+
+On Windows (PowerShell):
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
 Keep any existing `backend/.env` so its secret and SMTP settings are not overwritten. Replace the example `SECRET_KEY` with a strong private value. Start the PostgreSQL service first; then create the database once (skip this if it already exists):
