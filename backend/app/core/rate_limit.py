@@ -12,6 +12,7 @@ from collections import deque
 from fastapi import HTTPException, Request
 
 _attempts: dict[tuple[str, str], deque[float]] = {}
+_windows: dict[tuple[str, str], int] = {}
 _lock = threading.Lock()
 _checks = 0
 
@@ -33,6 +34,7 @@ def enforce_rate_limit(
 
     with _lock:
         bucket = _attempts.setdefault(key, deque())
+        _windows[key] = window_seconds
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
 
@@ -50,10 +52,12 @@ def enforce_rate_limit(
         # Expire inactive client entries periodically so the map does not grow
         # forever when requests come from many different addresses.
         if _checks % 256 == 0:
-            expired = [
-                candidate
-                for candidate, timestamps in _attempts.items()
-                if not timestamps or timestamps[-1] <= cutoff
-            ]
+            expired = []
+            for candidate, timestamps in _attempts.items():
+                candidate_window = _windows.get(candidate, window_seconds)
+                candidate_cutoff = now - candidate_window
+                if not timestamps or timestamps[-1] <= candidate_cutoff:
+                    expired.append(candidate)
             for candidate in expired:
                 _attempts.pop(candidate, None)
+                _windows.pop(candidate, None)

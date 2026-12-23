@@ -15,3 +15,4 @@ This is a retrospective record assembled from the files, commits and assistance 
 | Week 11 · Tests and review                | Codex ran the backend regression suite and recorded a review of the Docker CI changes. Independent human review is tracked in the code review record.               |
 | Week 12 · Documentation, API, ADRs and CI | Codex helped update the README, add the documentation index and guides, and implement the Docker smoke test in GitHub Actions.                                      |
 | Week 13 · License and submission          | Codex helped prepare the conference materials and added the MIT license after project owner approval.                                                               |
+| December 18 · Rate-limit regression review | Added a regression test for periodic cleanup across different scope windows and corrected cleanup to retain entries until their own window expires. The focused unit suite passed locally. |
